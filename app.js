@@ -65,6 +65,8 @@
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
     logout: '<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
     download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+    image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
     phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>'
   };
 
@@ -238,7 +240,7 @@
   }
   function prodCard(p) {
     const q = Number(p.qtd) || 0, low = isLow(p);
-    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top"><div style="min-width:0"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca) +
+    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top">' + (p.foto ? '<img class="thumb" alt="" src="' + esc(p.foto) + '">' : "") + '<div style="min-width:0;flex:1"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca) +
       (q <= 0 ? '<span class="chip red">Acabou</span>' : low ? '<span class="chip red">Acabando</span>' : "") + (p.preco ? '<span class="price num">' + brl(p.preco) + "</span>" : "") + "</div></div>" +
       '<div class="qty"><div class="n num">' + q + '</div><div class="u">' + (q === 1 ? "unid." : "unid.") + "</div></div></div>" +
       '<div class="acts"><div class="stepper"><button data-act="menos" data-id="' + esc(p.id) + '" aria-label="Tirar 1">' + I.minus + '</button><span class="gap"></span><button data-act="mais" data-id="' + esc(p.id) + '" aria-label="Colocar mais 1">' + I.plus + "</button></div>" +
@@ -317,21 +319,73 @@
     area.querySelector("[data-no]").onclick = back || closeSheet;
   }
 
-  function fProduto(id) {
+  function sugestoes(q) {
+    const t = norm(q).split(/\s+/).filter(Boolean); if (!t.length || norm(q).length < 2) return [];
+    const seen = new Set(), out = [];
+    const add = (nome, marca, extra) => { const k = norm(nome); if (seen.has(k)) return; const hay = k + " " + norm(extra || ""); if (t.every(w => hay.includes(w))) { seen.add(k); out.push({ nome, marca }); } };
+    produtos().forEach(p => add(p.nome, p.marca));
+    (window.CATALOGO || []).forEach(c => add(c.nome, c.marca, c.linha + " " + c.cat + " " + MARCAS[c.marca]));
+    const first = norm(t[0]);
+    out.sort((a, b) => (norm(b.nome).startsWith(first) - norm(a.nome).startsWith(first)));
+    return out.slice(0, 8);
+  }
+  const fotoGoogle = (nome, marca) => "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(nome + " " + (MARCAS[marcaKey(marca)] || ""));
+  function redimensionar(file) {
+    return new Promise((ok, bad) => {
+      const img = new Image(); const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const max = 480, r = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        ok(c.toDataURL("image/jpeg", 0.78));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(); };
+      img.src = url;
+    });
+  }
+
+  function fProduto(id, preNome) {
     const p = id ? S.produtos[id] : null;
+    let foto = p && p.foto ? p.foto : "";
     openSheet(p ? "Editar produto" : "Novo produto",
-      '<label class="field">Nome do produto<input type="text" id="fp-nome" value="' + esc(p ? p.nome : "") + '" placeholder="Ex: Hidratante Tododia 400ml"></label>' +
+      '<div class="field"><label for="fp-nome">Nome do produto</label><span class="hint">Digite um pedaço do nome e escolha na lista.</span><div class="ac"><input type="text" id="fp-nome" autocomplete="off" value="' + esc(p ? p.nome : preNome || "") + '" placeholder="Ex: kaiak, tododia, lily…"><div class="ac-list" id="fp-sug" hidden></div></div></div>' +
       '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (filtro === "natura" || filtro === "boticario" ? filtro : "natura")) + "</label>" +
+      '<div class="field">Foto<div class="photo"><div class="ph" id="fp-ph"></div><div class="ph-acts"><label class="btn btn-soft" for="fp-file">' + I.camera + 'Tirar foto</label><input type="file" id="fp-file" accept="image/*" capture="environment" hidden><label class="btn btn-ghost" for="fp-gal">' + I.image + 'Escolher da galeria</label><input type="file" id="fp-gal" accept="image/*" hidden>' +
+      '<a class="btn btn-ghost" id="fp-google" target="_blank" rel="noopener">' + I.search + 'Ver fotos no Google</a><button type="button" class="btn btn-line" id="fp-rm" hidden>' + I.trash + "Tirar a foto</button></div></div></div>" +
       '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="0" id="fp-qtd" value="' + (p ? Number(p.qtd) || 0 : 1) + '"></label>' +
       '<label class="field">Preço de venda<input type="text" inputmode="decimal" id="fp-preco" value="' + esc(p ? moneyInput(p.preco) : "") + '" placeholder="R$ 0,00"></label></div>' +
       '<label class="field">Avisar quando tiver<span class="hint">O app avisa quando chegar nesta quantidade ou menos.</span><input type="number" inputmode="numeric" min="0" id="fp-min" value="' + (p ? minimo(p) : 1) + '"></label>' +
       '<p class="err" id="fp-err" hidden></p><button class="btn btn-primary btn-block" id="fp-ok">' + I.check + "Salvar produto</button>" +
       (p ? '<div id="fp-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar produto</button></div>" : ""),
       sh => {
-        if (!p) $("#fp-nome", sh).focus();
+        const nomeEl = $("#fp-nome", sh), sug = $("#fp-sug", sh);
+        const drawFoto = () => {
+          $("#fp-ph", sh).innerHTML = foto ? '<img alt="" src="' + esc(foto) + '">' : I.bag;
+          $("#fp-rm", sh).hidden = !foto;
+          $("#fp-google", sh).href = fotoGoogle(nomeEl.value || "Natura", $("#fp-marca", sh).value);
+        };
+        const drawSug = () => {
+          const l = sugestoes(nomeEl.value);
+          if (!l.length || document.activeElement !== nomeEl) { sug.hidden = true; return; }
+          sug.innerHTML = l.map((x, i) => '<button type="button" data-i="' + i + '"><span>' + esc(x.nome) + "</span>" + chipMarca(x.marca) + "</button>").join("");
+          sug.hidden = false;
+          sug.querySelectorAll("button").forEach(b => b.onmousedown = b.ontouchstart = (ev) => { ev.preventDefault(); const x = l[+b.dataset.i]; nomeEl.value = x.nome; $("#fp-marca", sh).value = marcaKey(x.marca); sug.hidden = true; drawFoto(); $("#fp-qtd", sh).focus(); });
+        };
+        nomeEl.addEventListener("input", () => { drawSug(); drawFoto(); });
+        nomeEl.addEventListener("focus", drawSug);
+        nomeEl.addEventListener("blur", () => setTimeout(() => sug.hidden = true, 150));
+        $("#fp-marca", sh).onchange = drawFoto;
+        $("#fp-file", sh).onchange = $("#fp-gal", sh).onchange = async (e) => {
+          const f = e.target.files && e.target.files[0]; if (!f) return;
+          try { foto = await redimensionar(f); drawFoto(); } catch (er) { showErr(sh, "#fp-err", "Não consegui abrir essa foto. Tente outra."); }
+          e.target.value = "";
+        };
+        $("#fp-rm", sh).onclick = () => { foto = ""; drawFoto(); };
+        drawFoto();
+        if (!p) nomeEl.focus();
         $("#fp-ok", sh).onclick = () => {
-          const nome = $("#fp-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fp-err", "Escreva o nome do produto.");
-          put("produtos", id || uid(), { nome, marca: $("#fp-marca", sh).value, qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), criadoEm: p ? p.criadoEm || today() : today() });
+          const nome = nomeEl.value.trim(); if (!nome) return showErr(sh, "#fp-err", "Escreva o nome do produto.");
+          put("produtos", id || uid(), { nome, marca: $("#fp-marca", sh).value, qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), foto, criadoEm: p ? p.criadoEm || today() : today() });
           closeSheet(); toast(p ? "Produto salvo" : "Produto cadastrado");
         };
         if (p) $("#fp-del button", sh).onclick = () => askConfirm($("#fp-del", sh), "Apagar " + p.nome + " do estoque?", "Apagar", () => { del("produtos", id); closeSheet(); toast("Produto apagado"); });
