@@ -210,7 +210,6 @@
     h += "</div>";
 
     const cn = cicloAtual("natura"), cb = cicloAtual("boticario");
-    h += cardInstalar();
     h += '<div class="sec-h"><h2>Ciclos</h2></div><div class="cyc-row">' + cycMini("natura", cn) + cycMini("boticario", cb) + "</div>";
     h += "</div>";
     return h;
@@ -662,7 +661,6 @@
       '<label class="field">Senha<input type="password" id="l-senha" autocomplete="' + (criar ? "new-password" : "current-password") + '" placeholder="' + (criar ? "Pelo menos 6 letras ou números" : "Sua senha") + '"></label>' +
       '<p class="err" id="l-err" hidden></p><button class="btn btn-primary btn-block" type="submit">' + (criar ? "Criar minha conta" : "Entrar") + "</button>" +
       '<button type="button" class="switch" id="l-sw">' + (criar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta") + "</button></form>" +
-      (instalado() ? "" : '<button type="button" class="btn btn-ghost btn-block" id="l-inst" data-act="instalar">' + I.download + "Instalar o app</button>") +
       '<p class="note">Você só precisa entrar uma vez. O aparelho lembra.</p></div>';
     $("#l-sw").onclick = () => showLogin(criar ? "entrar" : "criar");
     $("#lf").onsubmit = async (e) => {
