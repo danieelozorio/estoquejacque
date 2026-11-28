@@ -277,7 +277,7 @@
       const fut = all.filter(c => c.marca === m && c.fim >= t);
       const old = all.filter(c => c.marca === m && c.fim < t).slice(-1);
       h += '<div class="brand-h"><span class="dot" style="background:var(--' + (m === "natura" ? "natura" : "boti") + ')"></span><h2>' + esc(MARCAS[m]) + "</h2></div>";
-      if (!fut.length) h += '<button class="btn btn-ghost btn-block" data-act="novo-ciclo" data-marca="' + m + '">' + I.plus + "Pôr datas do próximo ciclo</button>";
+      h += '<button class="btn btn-ghost btn-block" data-act="novo-ciclo" data-marca="' + m + '">' + I.plus + "Adicionar ciclo " + (m === "natura" ? "da Natura" : "do Boticário") + "</button>";
       fut.forEach(c => h += cycCard(c));
       old.forEach(c => h += cycCard(c, true));
     });
