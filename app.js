@@ -471,16 +471,27 @@
       '<div class="row"><label class="field" style="flex:0 0 108px">Nº cadastro<input type="text" inputmode="numeric" id="fc-cod" value="' + esc(c ? c.codigo || "" : String(proxCodigo())) + '"></label>' +
       '<label class="field">Nome<input type="text" id="fc-nome" value="' + esc(c ? c.nome : "") + '" placeholder="Ex: Maria da padaria"></label></div>' +
       '<label class="field">Telefone<span class="hint">Se quiser anotar.</span><input type="tel" id="fc-tel" value="' + esc(c ? c.telefone : "") + '" placeholder="(00) 00000-0000"></label>' +
+      (!c ? '<div class="alt"><b>Ela já está te devendo?</b><p>Coloque o valor que está em aberto hoje. O app divide nas parcelas e já entra no total a receber.</p>' +
+        '<label class="field">Valor em aberto<input type="text" inputmode="decimal" id="fc-aberto" placeholder="R$ 0,00"></label>' +
+        '<div class="row"><label class="field">Parcelas' + parcSel("fc-n", 1) + '</label><label class="field">Próximo pagamento<input type="date" id="fc-venc" value="' + addMonths(today(), 1) + '"></label></div><div class="summary" id="fc-sum" hidden></div></div>' : "") +
       '<p class="err" id="fc-err" hidden></p><button class="btn btn-primary btn-block" id="fc-ok">' + I.check + "Salvar cliente</button>" +
       (c ? '<div id="fc-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar cliente</button></div>" : ""),
       sh => {
-        if (!c) $("#fc-nome", sh).focus();
+        if (!c) {
+          $("#fc-nome", sh).focus();
+          const upd = () => { const v = parseMoney($("#fc-aberto", sh).value), n = parseInt($("#fc-n", sh).value, 10) || 1, el = $("#fc-sum", sh);
+            el.hidden = !v; if (v) el.innerHTML = '<div class="ln"><span>Fica</span><b>' + esc(n + "x de " + brl(v / n)) + '</b></div><div class="ln"><span>Primeira em</span><b>' + esc(fmtDate($("#fc-venc", sh).value)) + "</b></div>"; };
+          $("#fc-aberto", sh).oninput = upd; $("#fc-n", sh).onchange = upd; $("#fc-venc", sh).onchange = upd;
+        }
         $("#fc-ok", sh).onclick = () => {
           const nome = $("#fc-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fc-err", "Escreva o nome da cliente.");
           const cod = $("#fc-cod", sh).value.trim();
           if (cod && Object.entries(S.clientes).some(([k, x]) => k !== id && String(x.codigo || "") === cod)) return showErr(sh, "#fc-err", "Já tem uma cliente com o Nº " + cod + ".");
           const nid = id || uid();
-          put("clientes", nid, Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim() }));
+          const novo = Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim() });
+          const aberto = !c ? parseMoney($("#fc-aberto", sh).value) : 0;
+          if (aberto) novo.compras = (novo.compras || []).concat([{ id: uid(), data: today(), descricao: "Valor em aberto anterior", valor: aberto, parcelas: dividir(aberto, parseInt($("#fc-n", sh).value, 10) || 1, $("#fc-venc", sh).value || addMonths(today(), 1), false) }]);
+          put("clientes", nid, novo);
           toast("Cliente salva"); verCliente(nid);
         };
         if (c) $("#fc-del button", sh).onclick = () => askConfirm($("#fc-del", sh), "Apagar " + c.nome + " e todas as compras dela?", "Apagar", () => { del("clientes", id); closeSheet(); toast("Cliente apagada"); });
@@ -491,12 +502,12 @@
     const c = S.clientes[id]; if (!c) return closeSheet();
     let b = (c.codigo ? '<p class="cod-line">Cadastro <b class="num">Nº ' + esc(c.codigo) + "</b></p>" : "") + '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatar(c.nome) + "</div>";
     if (c.telefone) b += '<p style="color:var(--ink-2);font-weight:600">' + I.phone.replace("<svg", '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"') + '<span style="user-select:all">' + esc(c.telefone) + "</span></p>";
-    b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Nova compra</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
+    b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Lançar valor</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
     const compras = (c.compras || []).slice().reverse();
     if (!compras.length) b += '<div class="empty"><p>Nenhuma compra anotada ainda.</p></div>';
     compras.forEach(cp => {
       const ab = (cp.parcelas || []).filter(p => !p.pago).length;
-      b += '<div class="buy"><div class="hd"><div style="min-width:0"><b>' + esc(cp.descricao || "Compra") + '</b><div class="when">Comprou em ' + fmtDate(cp.data) + '</div></div><div style="text-align:right;flex:none"><b class="num">' + brl(cp.valor) + "</b><div>" + (ab ? '<span class="chip amber">' + ab + " em aberto</span>" : '<span class="chip green">Quitada</span>') + "</div></div></div>";
+      b += '<div class="buy"><div class="hd"><div style="min-width:0"><b>' + esc(cp.descricao || "Compra") + '</b><div class="when">Lançado em ' + fmtDate(cp.data) + '</div></div><div style="text-align:right;flex:none"><b class="num">' + brl(cp.valor) + "</b><div>" + (ab ? '<span class="chip amber">' + ab + " em aberto</span>" : '<span class="chip green">Quitada</span>') + "</div></div></div>";
       (cp.parcelas || []).forEach((pa, i) => {
         const d = daysUntil(pa.vence), n = cp.parcelas.length;
         b += '<div class="parc' + (pa.pago ? " paid" : "") + '"><div class="l"><div class="t"><b class="num">' + (n > 1 ? (i + 1) + "ª de " + n + " · " : "") + brl(pa.valor) + "</b><span>" + (pa.pago ? "Paga em " + fmtDate(pa.pagoEm) : (d < 0 ? "Atrasada desde " : "Vence ") + fmtDate(pa.vence)) + "</span></div>" +
@@ -518,10 +529,10 @@
   }
   function fCompra(id) {
     const c = S.clientes[id]; if (!c) return;
-    openSheet("Nova compra",
+    openSheet("Compra ou valor em aberto",
       '<p style="color:var(--ink-2)">Para ' + esc(c.nome) + '. Isto não mexe no estoque; para tirar do estoque use "Vender".</p>' +
-      '<label class="field">O que ela comprou<input type="text" id="fk-desc" placeholder="Ex: Kit presente + perfume"></label>' +
-      '<label class="field">Valor total<input type="text" inputmode="decimal" id="fk-valor" placeholder="R$ 0,00"></label>' +
+      '<label class="field">O que é<span class="hint">Uma compra nova ou o valor que ela já devia.</span><input type="text" id="fk-desc" placeholder="Ex: Valor em aberto anterior"></label>' +
+      '<label class="field">Valor<input type="text" inputmode="decimal" id="fk-valor" placeholder="R$ 0,00"></label>' +
       '<div class="row"><label class="field">Parcelas' + parcSel("fk-n", 2) + '</label><label class="field">1º pagamento<input type="date" id="fk-venc" value="' + addMonths(today(), 1) + '"></label></div>' +
       '<p class="err" id="fk-err" hidden></p><button class="btn btn-primary btn-block" id="fk-ok">' + I.check + "Salvar compra</button>",
       sh => {
