@@ -143,6 +143,12 @@
     (c.compras || []).forEach(cp => (cp.parcelas || []).forEach((pa, i) => { if (!pa.pago) out.push({ cliente: c, compra: cp, parcela: pa, idx: i }); }));
     return out.sort((a, b) => String(a.parcela.vence).localeCompare(String(b.parcela.vence)));
   }
+  const proxCodigo = () => Object.values(S.clientes).reduce((m, c) => Math.max(m, parseInt(c.codigo, 10) || 0), 0) + 1;
+  const codTag = (c) => c.codigo ? '<span class="cod num">Nº ' + esc(c.codigo) + "</span>" : "";
+  function garantirCodigos() {
+    const sem = clientes().filter(c => !c.codigo).sort((a, b) => a.id.localeCompare(b.id));
+    sem.forEach(c => { const v = Object.assign({}, S.clientes[c.id], { codigo: String(proxCodigo()) }); delete v.id; put("clientes", c.id, v); });
+  }
   const devido = (c) => abertas(c).reduce((s, x) => s + (Number(x.parcela.valor) || 0), 0);
   function cicloAtual(m) {
     const t = today(); const l = ciclos().filter(c => c.marca === m);
@@ -257,14 +263,14 @@
     if (!all.length) return h + empty(I.people, "Nenhuma cliente ainda", "Quando você vender parcelado, a cliente aparece aqui com as parcelas que faltam.", "novo-cliente", "Cadastrar cliente") + "</div>";
     const tot = all.reduce((s, c) => s + devido(c), 0);
     h += '<div class="total-card"><div><div class="lbl">Total a receber</div><div class="v num">' + brl(tot) + '</div></div><div style="text-align:right"><div class="lbl">Com parcela aberta</div><div class="v num" style="font-size:1.3rem">' + all.filter(c => devido(c) > 0).length + "</div></div></div>";
-    h += '<label class="search">' + I.search + '<input type="search" id="buscaCli" placeholder="Procurar cliente" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar cliente"></label>';
-    const l = all.filter(c => !busca || norm(c.nome).includes(norm(busca)));
+    h += '<label class="search">' + I.search + '<input type="search" id="buscaCli" placeholder="Procurar por nome, Nº ou telefone" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar cliente"></label>';
+    const l = all.filter(c => !busca || norm(c.nome + " " + (c.codigo || "") + " " + (c.telefone || "")).includes(norm(busca)));
     l.sort((a, b) => { const pa = abertas(a)[0], pb = abertas(b)[0]; if (!pa && !pb) return 0; if (!pa) return 1; if (!pb) return -1; return String(pa.parcela.vence).localeCompare(String(pb.parcela.vence)); });
     h += '<div class="list">' + l.map(c => {
       const ab = abertas(c), prox = ab[0]; let tag;
       if (prox) { const d = daysUntil(prox.parcela.vence); tag = '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : "Próxima " + fmtNice(prox.parcela.vence)) + "</span>"; }
       else tag = '<span class="chip green">Em dia</span>';
-      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatar(c.nome) + '<span class="tx"><b>' + esc(c.nome) + "</b><span>" + tag + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
+      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatar(c.nome) + '<span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span>" + tag + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
     }).join("") + "</div></div>";
     return h;
   }
@@ -440,7 +446,7 @@
           put("produtos", pid, Object.assign({}, p, { qtd: resto }));
           if (cid) {
             let c;
-            if (cid === "__nova") { cid = uid(); c = { nome: $("#fv-nova", sh).value.trim(), telefone: "", compras: [] }; }
+            if (cid === "__nova") { cid = uid(); c = { nome: $("#fv-nova", sh).value.trim(), codigo: String(proxCodigo()), telefone: "", compras: [] }; }
             else c = JSON.parse(JSON.stringify(S.clientes[cid]));
             cnome = c.nome; c.compras = c.compras || [];
             const n = pg === "parcelado" ? (parseInt($("#fv-n", sh).value, 10) || 1) : 1;
@@ -462,7 +468,8 @@
   function fCliente(id) {
     const c = id ? S.clientes[id] : null;
     openSheet(c ? "Editar cliente" : "Nova cliente",
-      '<label class="field">Nome<input type="text" id="fc-nome" value="' + esc(c ? c.nome : "") + '" placeholder="Ex: Maria da padaria"></label>' +
+      '<div class="row"><label class="field" style="flex:0 0 108px">Nº cadastro<input type="text" inputmode="numeric" id="fc-cod" value="' + esc(c ? c.codigo || "" : String(proxCodigo())) + '"></label>' +
+      '<label class="field">Nome<input type="text" id="fc-nome" value="' + esc(c ? c.nome : "") + '" placeholder="Ex: Maria da padaria"></label></div>' +
       '<label class="field">Telefone<span class="hint">Se quiser anotar.</span><input type="tel" id="fc-tel" value="' + esc(c ? c.telefone : "") + '" placeholder="(00) 00000-0000"></label>' +
       '<p class="err" id="fc-err" hidden></p><button class="btn btn-primary btn-block" id="fc-ok">' + I.check + "Salvar cliente</button>" +
       (c ? '<div id="fc-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar cliente</button></div>" : ""),
@@ -470,8 +477,10 @@
         if (!c) $("#fc-nome", sh).focus();
         $("#fc-ok", sh).onclick = () => {
           const nome = $("#fc-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fc-err", "Escreva o nome da cliente.");
+          const cod = $("#fc-cod", sh).value.trim();
+          if (cod && Object.entries(S.clientes).some(([k, x]) => k !== id && String(x.codigo || "") === cod)) return showErr(sh, "#fc-err", "Já tem uma cliente com o Nº " + cod + ".");
           const nid = id || uid();
-          put("clientes", nid, Object.assign({ compras: [] }, c || {}, { nome, telefone: $("#fc-tel", sh).value.trim() }));
+          put("clientes", nid, Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim() }));
           toast("Cliente salva"); verCliente(nid);
         };
         if (c) $("#fc-del button", sh).onclick = () => askConfirm($("#fc-del", sh), "Apagar " + c.nome + " e todas as compras dela?", "Apagar", () => { del("clientes", id); closeSheet(); toast("Cliente apagada"); });
@@ -480,7 +489,7 @@
 
   function verCliente(id) {
     const c = S.clientes[id]; if (!c) return closeSheet();
-    let b = '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatar(c.nome) + "</div>";
+    let b = (c.codigo ? '<p class="cod-line">Cadastro <b class="num">Nº ' + esc(c.codigo) + "</b></p>" : "") + '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatar(c.nome) + "</div>";
     if (c.telefone) b += '<p style="color:var(--ink-2);font-weight:600">' + I.phone.replace("<svg", '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"') + '<span style="user-select:all">' + esc(c.telefone) + "</span></p>";
     b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Nova compra</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
     const compras = (c.compras || []).slice().reverse();
@@ -683,11 +692,11 @@
     user = u; $("#login").hidden = true; $("#shell").hidden = false;
     loadCache(); render();
     try { await flush(); await fetchAll(); setOnline(true); } catch (e) { setOnline(false); }
-    render();
+    garantirCodigos(); render();
   }
 
   async function boot() {
-    if (!sb) { $("#shell").hidden = false; loadCache(); render(); return; }
+    if (!sb) { $("#shell").hidden = false; loadCache(); garantirCodigos(); render(); return; }
     const { data } = await sb.auth.getSession();
     if (data.session) enter(data.session.user); else showLogin("entrar");
     sb.auth.onAuthStateChange((ev, session) => {

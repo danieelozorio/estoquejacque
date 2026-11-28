@@ -354,3 +354,9 @@ details.help ol { margin: 12px 0 0; padding-left: 22px; display: flex; flex-dire
 .alt { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; border: 1.5px dashed var(--line); }
 .alt p { color: var(--ink-2); font-size: .92rem; }
 .login #l-inst { background: rgba(255,255,255,.12); color: #fff; box-shadow: none; }
+
+/* ---------- Nº de cadastro ---------- */
+.cod { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 8px; background: var(--plum); color: #fff; font-size: .78rem; font-weight: 800; vertical-align: 2px; }
+.cli .tel { font-size: .82rem; color: var(--ink-2); font-weight: 600; }
+.cod-line { color: var(--ink-2); font-weight: 600; margin-top: -6px; }
+.cod-line b { color: var(--ink); }
