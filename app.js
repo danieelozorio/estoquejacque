@@ -1,0 +1,599 @@
+(function () {
+  "use strict";
+
+  /* ================= helpers ================= */
+  const CFG = window.ESTOQUE_CONFIG || {};
+  const NOME = CFG.nome || "Jacque";
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const brl = (n) => (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const brlShort = (n) => { n = Number(n) || 0; return n >= 10000 ? "R$ " + (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : brl(n); };
+  const parseMoney = (s) => {
+    s = String(s || "").replace(/[^\d,.-]/g, "");
+    if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+    const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  };
+  const moneyInput = (n) => n ? (Math.round(n * 100) / 100).toFixed(2).replace(".", ",") : "";
+  const pad = (n) => String(n).padStart(2, "0");
+  const isoDate = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  const today = () => isoDate(new Date());
+  const toDate = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const daysUntil = (iso) => Math.round((toDate(iso) - toDate(today())) / 86400000);
+  const addDays = (iso, k) => { const d = toDate(iso); d.setDate(d.getDate() + k); return isoDate(d); };
+  const addMonths = (iso, k) => {
+    const d = toDate(iso); const day = d.getDate();
+    const r = new Date(d.getFullYear(), d.getMonth() + k, 1);
+    const last = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate();
+    r.setDate(Math.min(day, last)); return isoDate(r);
+  };
+  const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const fmtDate = (iso) => { if (!iso) return ""; const d = toDate(iso); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear(); };
+  const fmtNice = (iso) => { const d = toDate(iso); return d.getDate() + " " + MESES[d.getMonth()]; };
+  const quando = (n) => n === 0 ? "hoje" : n === 1 ? "amanhã" : n === -1 ? "ontem" : n > 0 ? "em " + n + " dias" : "há " + (-n) + " dias";
+  const MARCAS = { natura: "Natura", boticario: "O Boticário", outra: "Outra marca" };
+  const marcaKey = (m) => MARCAS[m] ? m : "outra";
+  const chipMarca = (m) => '<span class="chip ' + marcaKey(m) + '">' + esc(MARCAS[marcaKey(m)]) + "</span>";
+  const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const AV_COLORS = ["#c2185b", "#7b3fa0", "#18794e", "#c2570c", "#1e6fa8", "#a0306b", "#5b6b12"];
+  const avatar = (nome) => {
+    const parts = String(nome || "?").trim().split(/\s+/);
+    const ini = (parts[0][0] || "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "");
+    let h = 0; for (const ch of String(nome)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return '<span class="avatar" style="background:' + AV_COLORS[h % AV_COLORS.length] + '">' + esc(ini.toUpperCase()) + "</span>";
+  };
+  const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
+
+  const I = {
+    box: '<svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
+    alert: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+    cash: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
+    checkCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+    search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg>',
+    cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    bag: '<svg viewBox="0 0 24 24"><path d="M6 7h12l1 14H5z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>',
+    menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    logout: '<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>',
+    download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>'
+  };
+
+  /* ================= data layer ================= */
+  const COLS = ["produtos", "clientes", "ciclos", "vendas"];
+  const S = { produtos: {}, clientes: {}, ciclos: {}, vendas: {} };
+  const sb = (CFG.supabaseUrl && CFG.supabaseKey && window.supabase) ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
+  let user = null, online = true;
+  const cacheKey = () => "estoque-jacque:" + (user ? user.id : "demo");
+  const queueKey = () => cacheKey() + ":fila";
+
+  function readJSON(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function saveCache() { writeJSON(cacheKey(), S); }
+  function loadCache() { const c = readJSON(cacheKey(), null); COLS.forEach(k => S[k] = (c && c[k]) || {}); }
+
+  async function fetchAll() {
+    if (!sb) return;
+    const all = []; let from = 0;
+    while (true) {
+      const { data, error } = await sb.from("itens").select("id,colecao,dados").range(from, from + 999);
+      if (error) throw error;
+      all.push(...data); if (data.length < 1000) break; from += 1000;
+    }
+    const pend = readJSON(queueKey(), []);
+    COLS.forEach(k => S[k] = {});
+    all.forEach(r => { if (S[r.colecao]) S[r.colecao][r.id] = r.dados; });
+    pend.forEach(op => { if (op.t === "put") S[op.col][op.id] = op.data; else delete S[op.col][op.id]; });
+    saveCache();
+  }
+
+  async function send(op) {
+    if (op.t === "put") {
+      const { error } = await sb.from("itens").upsert({ id: op.id, colecao: op.col, dados: op.data, atualizado: new Date().toISOString() });
+      if (error) throw error;
+    } else {
+      const { error } = await sb.from("itens").delete().eq("id", op.id);
+      if (error) throw error;
+    }
+  }
+  let flushing = false;
+  async function flush() {
+    if (!sb || !user || flushing) return;
+    flushing = true;
+    let q = readJSON(queueKey(), []);
+    try {
+      while (q.length) {
+        await send(q[0]);
+        q.shift(); writeJSON(queueKey(), q);
+      }
+      setOnline(true);
+    } catch (e) { setOnline(false); }
+    flushing = false;
+  }
+  function enqueue(op) {
+    const q = readJSON(queueKey(), []).filter(x => !(x.col === op.col && x.id === op.id));
+    q.push(op); writeJSON(queueKey(), q); flush();
+  }
+  function put(col, id, data) { S[col][id] = data; saveCache(); render(); if (sb) enqueue({ t: "put", col, id, data }); }
+  function del(col, id) { delete S[col][id]; saveCache(); render(); if (sb) enqueue({ t: "del", col, id }); }
+  function setOnline(v) { if (online !== v) { online = v; render(); } }
+  window.addEventListener("online", flush);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && user) { flush().then(() => fetchAll().then(render).catch(() => {})); } });
+
+  /* ================= derived ================= */
+  const list = (col, sortFn) => Object.entries(S[col]).map(([id, v]) => Object.assign({ id }, v)).sort(sortFn);
+  const produtos = () => list("produtos", (a, b) => norm(a.nome).localeCompare(norm(b.nome)));
+  const clientes = () => list("clientes", (a, b) => norm(a.nome).localeCompare(norm(b.nome)));
+  const ciclos = () => list("ciclos", (a, b) => String(a.fim).localeCompare(String(b.fim)));
+  const minimo = (p) => p.minimo == null ? 1 : Number(p.minimo);
+  const isLow = (p) => (Number(p.qtd) || 0) <= minimo(p);
+  function abertas(c) {
+    const out = [];
+    (c.compras || []).forEach(cp => (cp.parcelas || []).forEach((pa, i) => { if (!pa.pago) out.push({ cliente: c, compra: cp, parcela: pa, idx: i }); }));
+    return out.sort((a, b) => String(a.parcela.vence).localeCompare(String(b.parcela.vence)));
+  }
+  const devido = (c) => abertas(c).reduce((s, x) => s + (Number(x.parcela.valor) || 0), 0);
+  function cicloAtual(m) {
+    const t = today(); const l = ciclos().filter(c => c.marca === m);
+    return l.find(c => c.inicio <= t && c.fim >= t) || l.find(c => c.inicio > t) || null;
+  }
+  function avisos() {
+    const a = [];
+    ciclos().forEach(c => { const d = daysUntil(c.fim); if (d >= 0 && d <= 5 && !c.pedidoFeito) a.push({ k: "ciclo", sev: d <= 1 ? 0 : 1, d, c }); });
+    clientes().forEach(c => abertas(c).forEach(x => { const d = daysUntil(x.parcela.vence); if (d <= 5) a.push({ k: "parc", sev: d < 0 ? 0 : 1, d, x }); }));
+    produtos().forEach(p => { if (isLow(p)) a.push({ k: "prod", sev: (Number(p.qtd) || 0) <= 0 ? 0 : 2, d: 0, p }); });
+    return a.sort((x, y) => x.sev - y.sev || x.d - y.d);
+  }
+
+  /* ================= UI state ================= */
+  let tab = readJSON("estoque-jacque:tab", "inicio");
+  let filtro = "todas", busca = "";
+
+  document.getElementById("tabs").addEventListener("click", e => {
+    const b = e.target.closest("button[data-tab]"); if (!b) return;
+    tab = b.dataset.tab; busca = ""; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0);
+  });
+
+  function render() {
+    if (!user && sb) return;
+    const av = avisos();
+    document.querySelectorAll("#tabs button[data-tab]").forEach(b => {
+      b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
+      const old = b.querySelector(".badge"); if (old) old.remove();
+      if (b.dataset.tab === "inicio" && av.length) { const d = document.createElement("span"); d.className = "badge"; d.textContent = av.length > 9 ? "9+" : av.length; b.appendChild(d); }
+    });
+    const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
+    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : vInicio(av);
+    if (fid) { const el = document.getElementById(fid); if (el && el.closest("#app")) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
+  }
+
+  const syncTag = () => !sb ? '<span class="sync off"><i></i>Modo de teste: salvo só neste aparelho</span>'
+    : online ? '<span class="sync"><i></i>Tudo salvo</span>' : '<span class="sync off"><i></i>Sem internet. Salvo no celular, envio depois</span>';
+
+  /* ================= views ================= */
+  function vInicio(av) {
+    const ps = produtos(), cs = clientes();
+    const unidades = ps.reduce((s, p) => s + (Number(p.qtd) || 0), 0);
+    const aReceber = cs.reduce((s, c) => s + devido(c), 0);
+    const baixos = ps.filter(isLow).length;
+    let h = '<header class="hero"><div class="hero-in"><div class="top"><div><div class="hello">' + greeting() + ",</div><h1>" + esc(NOME) + '</h1></div><button class="menu" data-act="menu" aria-label="Menu">' + I.menu + "</button></div>" + syncTag() + "</div></header>";
+    h += '<div class="wrap lift">';
+    h += '<div class="stats">' +
+      '<button class="stat" data-act="go" data-tab="estoque"><span class="lbl">Estoque</span><span class="val num">' + unidades + '</span><span class="sub">' + ps.length + (ps.length === 1 ? " produto" : " produtos") + "</span></button>" +
+      '<button class="stat' + (baixos ? " warn" : "") + '" data-act="go" data-tab="estoque" data-low="1"><span class="lbl">Acabando</span><span class="val num">' + baixos + '</span><span class="sub">' + (baixos === 1 ? "produto" : "produtos") + "</span></button>" +
+      '<button class="stat" data-act="go" data-tab="clientes"><span class="lbl">A receber</span><span class="val num" style="font-size:1.05rem">' + brlShort(aReceber) + '</span><span class="sub">' + (n => n + (n === 1 ? " cliente" : " clientes"))(cs.filter(c => devido(c) > 0).length) + "</span></button></div>";
+
+    h += '<div class="quick">' +
+      '<button class="q" data-act="vender"><span class="i">' + I.bag + "</span>Registrar venda</button>" +
+      '<button class="q" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
+      '<button class="q" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button></div>";
+
+    h += '<div class="sec-h"><h2>Precisa de atenção</h2>' + (av.length ? '<span class="count">' + av.length + "</span>" : "") + "</div>";
+    h += '<div class="att">';
+    if (!av.length) h += '<div class="all-good"><span class="att-ico green">' + I.checkCircle + '</span><div class="att-txt"><b>Tudo em dia!</b><span>Nada acabando, nenhuma parcela vencendo e nenhum ciclo fechando.</span></div></div>';
+    av.slice(0, 12).forEach(a => {
+      if (a.k === "ciclo") h += '<button class="att-item" data-act="go" data-tab="ciclos"><span class="att-ico ' + (a.sev ? "amber" : "red") + '">' + I.clock + '</span><span class="att-txt"><b>Ciclo ' + esc(MARCAS[a.c.marca] || "") + " fecha " + quando(a.d) + "</b><span>Faça o pedido até " + fmtNice(a.c.fim) + " para manter o desconto</span></span><span class=\"att-go\">" + I.chev + "</span></button>";
+      if (a.k === "parc") h += '<button class="att-item" data-act="ver-cliente" data-id="' + esc(a.x.cliente.id) + '"><span class="att-ico ' + (a.sev ? "amber" : "red") + '">' + I.cash + '</span><span class="att-txt"><b>' + esc(a.x.cliente.nome) + " · " + brl(a.x.parcela.valor) + "</b><span>" + (a.d < 0 ? "Atrasada, venceu " : "Vence ") + quando(a.d) + " (" + fmtNice(a.x.parcela.vence) + ")</span></span><span class=\"att-go\">" + I.chev + "</span></button>";
+      if (a.k === "prod") { const q = Number(a.p.qtd) || 0; h += '<button class="att-item" data-act="editar-produto" data-id="' + esc(a.p.id) + '"><span class="att-ico ' + (q <= 0 ? "red" : "amber") + '">' + I.alert + '</span><span class="att-txt"><b>' + esc(a.p.nome) + "</b><span>" + (q <= 0 ? "Acabou" : q === 1 ? "Só resta 1 unidade" : "Restam " + q + " unidades") + " · " + esc(MARCAS[marcaKey(a.p.marca)]) + "</span></span><span class=\"att-go\">" + I.chev + "</span></button>"; }
+    });
+    h += "</div>";
+
+    const cn = cicloAtual("natura"), cb = cicloAtual("boticario");
+    h += '<div class="sec-h"><h2>Ciclos</h2></div><div class="cyc-row">' + cycMini("natura", cn) + cycMini("boticario", cb) + "</div>";
+    h += "</div>";
+    return h;
+  }
+  function cycMini(m, c) {
+    const color = m === "natura" ? "var(--natura)" : "var(--boti)";
+    if (!c) return '<button class="cyc-mini" data-act="novo-ciclo" data-marca="' + m + '"><div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--line)" stroke-width="4"/></svg><div class="t" style="color:var(--ink-3)">' + I.plus.replace("<svg", '<svg style="width:20px;height:20px"') + '</div></div><div class="tx"><b>' + esc(MARCAS[m]) + "</b><span>Toque para pôr as datas</span></div></button>";
+    const started = daysUntil(c.inicio) <= 0;
+    const tot = Math.max(1, daysUntil(c.fim) - daysUntil(c.inicio) + 1);
+    const left = started ? Math.max(0, daysUntil(c.fim)) : daysUntil(c.inicio);
+    const frac = started ? Math.min(1, (tot - left) / tot) : 0;
+    const C = 2 * Math.PI * 15;
+    return '<button class="cyc-mini" data-act="go" data-tab="ciclos"><div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--line)" stroke-width="4"/><circle cx="18" cy="18" r="15" stroke="' + color + '" stroke-width="4" stroke-dasharray="' + (C * frac).toFixed(1) + " " + C.toFixed(1) + '"/></svg><div class="t num">' + left + "<small>" + (left === 1 ? "dia" : "dias") + '</small></div></div><div class="tx"><b>' + esc(MARCAS[m]) + "</b><span>" + (started ? "Fecha " + fmtNice(c.fim) : "Começa " + fmtNice(c.inicio)) + "</span>" + (c.pedidoFeito ? '<span style="color:var(--green)">Pedido feito</span>' : "") + "</div></button>";
+  }
+
+  function vEstoque() {
+    const all = produtos();
+    let h = '<div class="wrap page-top"><div class="page-h"><h1>Estoque</h1><button class="btn btn-dark" data-act="novo-produto">' + I.plus + "Produto</button></div>";
+    if (!all.length) return h + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos da Natura e do Boticário com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar primeiro produto") + "</div>";
+    const l = all.filter(p => (filtro === "todas" || (filtro === "acabando" ? isLow(p) : marcaKey(p.marca) === filtro)) && (!busca || norm(p.nome).includes(norm(busca))));
+    const nLow = all.filter(isLow).length;
+    h += '<label class="search">' + I.search + '<input type="search" id="busca" placeholder="Procurar produto" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar produto"></label>';
+    h += '<div class="pills" role="group">' + [["todas", "Todos · " + all.length], ["natura", "Natura"], ["boticario", "Boticário"], ["acabando", "Acabando · " + nLow]].map(([k, t]) =>
+      '<button class="pill" data-act="filtro" data-k="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + "</button>").join("") + "</div>";
+    if (!l.length) h += '<div class="empty"><p>Nenhum produto encontrado.</p></div>';
+    h += '<div class="list">' + l.map(prodCard).join("") + "</div></div>";
+    return h;
+  }
+  function prodCard(p) {
+    const q = Number(p.qtd) || 0, low = isLow(p);
+    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top"><div style="min-width:0"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca) +
+      (q <= 0 ? '<span class="chip red">Acabou</span>' : low ? '<span class="chip red">Acabando</span>' : "") + (p.preco ? '<span class="price num">' + brl(p.preco) + "</span>" : "") + "</div></div>" +
+      '<div class="qty"><div class="n num">' + q + '</div><div class="u">' + (q === 1 ? "unid." : "unid.") + "</div></div></div>" +
+      '<div class="acts"><div class="stepper"><button data-act="menos" data-id="' + esc(p.id) + '" aria-label="Tirar 1">' + I.minus + '</button><span class="gap"></span><button data-act="mais" data-id="' + esc(p.id) + '" aria-label="Colocar mais 1">' + I.plus + "</button></div>" +
+      '<button class="btn btn-primary" data-act="vender" data-id="' + esc(p.id) + '"' + (q <= 0 ? " disabled" : "") + ">" + I.bag + "Vender</button>" +
+      '<button class="btn btn-ghost btn-icon" data-act="editar-produto" data-id="' + esc(p.id) + '" aria-label="Editar">' + I.pencil + "</button></div></article>";
+  }
+  function empty(icon, title, text, act, label) {
+    return '<div class="empty"><div class="ill">' + icon + "</div><b>" + esc(title) + "</b><p>" + esc(text) + '</p><button class="btn btn-primary btn-block" data-act="' + act + '">' + I.plus + esc(label) + "</button></div>";
+  }
+
+  function vClientes() {
+    const all = clientes();
+    let h = '<div class="wrap page-top"><div class="page-h"><h1>Clientes</h1><button class="btn btn-dark" data-act="novo-cliente">' + I.plus + "Cliente</button></div>";
+    if (!all.length) return h + empty(I.people, "Nenhuma cliente ainda", "Quando você vender parcelado, a cliente aparece aqui com as parcelas que faltam.", "novo-cliente", "Cadastrar cliente") + "</div>";
+    const tot = all.reduce((s, c) => s + devido(c), 0);
+    h += '<div class="total-card"><div><div class="lbl">Total a receber</div><div class="v num">' + brl(tot) + '</div></div><div style="text-align:right"><div class="lbl">Com parcela aberta</div><div class="v num" style="font-size:1.3rem">' + all.filter(c => devido(c) > 0).length + "</div></div></div>";
+    h += '<label class="search">' + I.search + '<input type="search" id="buscaCli" placeholder="Procurar cliente" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar cliente"></label>';
+    const l = all.filter(c => !busca || norm(c.nome).includes(norm(busca)));
+    l.sort((a, b) => { const pa = abertas(a)[0], pb = abertas(b)[0]; if (!pa && !pb) return 0; if (!pa) return 1; if (!pb) return -1; return String(pa.parcela.vence).localeCompare(String(pb.parcela.vence)); });
+    h += '<div class="list">' + l.map(c => {
+      const ab = abertas(c), prox = ab[0]; let tag;
+      if (prox) { const d = daysUntil(prox.parcela.vence); tag = '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : "Próxima " + fmtNice(prox.parcela.vence)) + "</span>"; }
+      else tag = '<span class="chip green">Em dia</span>';
+      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatar(c.nome) + '<span class="tx"><b>' + esc(c.nome) + "</b><span>" + tag + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
+    }).join("") + "</div></div>";
+    return h;
+  }
+
+  function vCiclos() {
+    let h = '<div class="wrap page-top"><div class="page-h"><h1>Ciclos</h1><button class="btn btn-dark" data-act="novo-ciclo">' + I.plus + "Ciclo</button></div>";
+    h += '<p style="color:var(--ink-2)">Coloque as datas de cada ciclo. O app avisa 5 dias antes de fechar, até você marcar que já fez o pedido.</p>';
+    const all = ciclos(), t = today();
+    ["natura", "boticario"].forEach(m => {
+      const fut = all.filter(c => c.marca === m && c.fim >= t);
+      const old = all.filter(c => c.marca === m && c.fim < t).slice(-1);
+      h += '<div class="brand-h"><span class="dot" style="background:var(--' + (m === "natura" ? "natura" : "boti") + ')"></span><h2>' + esc(MARCAS[m]) + "</h2></div>";
+      if (!fut.length) h += '<button class="btn btn-ghost btn-block" data-act="novo-ciclo" data-marca="' + m + '">' + I.plus + "Pôr datas do próximo ciclo</button>";
+      fut.forEach(c => h += cycCard(c));
+      old.forEach(c => h += cycCard(c, true));
+    });
+    return h + "</div>";
+  }
+  function cycCard(c, old) {
+    const dF = daysUntil(c.fim), dI = daysUntil(c.inicio);
+    const tot = Math.max(1, dF - dI + 1), passed = Math.min(tot, Math.max(0, -dI + 1));
+    const started = dI <= 0;
+    const big = old ? "—" : started ? Math.max(0, dF) : dI;
+    const lbl = old ? "encerrado" : started ? (dF === 1 ? "dia para fechar" : "dias para fechar") : (dI === 1 ? "dia para começar" : "dias para começar");
+    let chip = old ? '<span class="chip gray">Encerrado</span>' : !started ? '<span class="chip gray">Ainda não começou</span>' : c.pedidoFeito ? '<span class="chip green">Pedido feito</span>' : '<span class="chip ' + (dF <= 1 ? "red" : dF <= 5 ? "amber" : "gray") + '">Fecha ' + quando(dF) + "</span>";
+    return '<article class="cyc' + (old ? " old" : "") + '"><div class="hd"><div class="big num">' + big + "<small>" + lbl + '</small></div><div class="info"><b>' + esc(c.nome || "Ciclo") + "</b><span>" + fmtNice(c.inicio) + " até " + fmtNice(c.fim) + "</span>" + chip + "</div></div>" +
+      (!old && started ? '<div class="track" role="img" aria-label="' + Math.round(passed / tot * 100) + '% do ciclo já passou"><i style="width:' + Math.round(passed / tot * 100) + '%"></i></div>' : "") +
+      (!old ? '<label class="toggle">Já fiz o pedido deste ciclo<input type="checkbox" data-act="toggle-pedido" data-id="' + esc(c.id) + '"' + (c.pedidoFeito ? " checked" : "") + "></label>" : "") +
+      '<button class="btn btn-line" data-act="editar-ciclo" data-id="' + esc(c.id) + '">' + I.pencil + "Editar datas</button></article>";
+  }
+
+  /* ================= sheets ================= */
+  function openSheet(title, body, onMount) {
+    $("#sheetRoot").innerHTML = '<div class="sheet-wrap" id="sheetWrap"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="handle"></div><div class="sh-h"><h2>' + esc(title) + '</h2><button class="x" data-act="fechar" aria-label="Fechar">' + I.x + "</button></div>" + body + "</div></div>";
+    $("#sheetWrap").addEventListener("click", e => { if (e.target.id === "sheetWrap") closeSheet(); });
+    document.body.style.overflow = "hidden";
+    if (onMount) onMount($(".sheet"));
+  }
+  function closeSheet() { $("#sheetRoot").innerHTML = ""; document.body.style.overflow = ""; }
+  let toastT;
+  function toast(msg) {
+    const r = $("#toastRoot"); r.innerHTML = '<div class="toast">' + I.checkCircle + "<span></span></div>"; r.querySelector("span").textContent = msg;
+    clearTimeout(toastT); toastT = setTimeout(() => r.innerHTML = "", 3400);
+  }
+  const showErr = (sh, sel, msg) => { const e = $(sel, sh); e.textContent = msg; e.hidden = false; };
+  const marcaSel = (id, val, semOutra) => '<select id="' + id + '">' + Object.entries(MARCAS).filter(([k]) => !(semOutra && k === "outra")).map(([k, l]) => '<option value="' + k + '"' + (val === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
+  const parcSel = (id, sel) => '<select id="' + id + '">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<option value="' + n + '"' + (n === sel ? " selected" : "") + ">" + n + (n === 1 ? "x (uma vez)" : "x") + "</option>").join("") + "</select>";
+  function askConfirm(area, q, yesLabel, yes, back) {
+    area.innerHTML = '<div class="confirm"><b></b><div class="row"><button class="btn btn-ghost" data-no>Cancelar</button><button class="btn btn-red" data-yes>' + esc(yesLabel) + "</button></div></div>";
+    area.querySelector("b").textContent = q;
+    area.querySelector("[data-yes]").onclick = yes;
+    area.querySelector("[data-no]").onclick = back || closeSheet;
+  }
+
+  function fProduto(id) {
+    const p = id ? S.produtos[id] : null;
+    openSheet(p ? "Editar produto" : "Novo produto",
+      '<label class="field">Nome do produto<input type="text" id="fp-nome" value="' + esc(p ? p.nome : "") + '" placeholder="Ex: Hidratante Tododia 400ml"></label>' +
+      '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (filtro === "natura" || filtro === "boticario" ? filtro : "natura")) + "</label>" +
+      '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="0" id="fp-qtd" value="' + (p ? Number(p.qtd) || 0 : 1) + '"></label>' +
+      '<label class="field">Preço de venda<input type="text" inputmode="decimal" id="fp-preco" value="' + esc(p ? moneyInput(p.preco) : "") + '" placeholder="R$ 0,00"></label></div>' +
+      '<label class="field">Avisar quando tiver<span class="hint">O app avisa quando chegar nesta quantidade ou menos.</span><input type="number" inputmode="numeric" min="0" id="fp-min" value="' + (p ? minimo(p) : 1) + '"></label>' +
+      '<p class="err" id="fp-err" hidden></p><button class="btn btn-primary btn-block" id="fp-ok">' + I.check + "Salvar produto</button>" +
+      (p ? '<div id="fp-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar produto</button></div>" : ""),
+      sh => {
+        if (!p) $("#fp-nome", sh).focus();
+        $("#fp-ok", sh).onclick = () => {
+          const nome = $("#fp-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fp-err", "Escreva o nome do produto.");
+          put("produtos", id || uid(), { nome, marca: $("#fp-marca", sh).value, qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), criadoEm: p ? p.criadoEm || today() : today() });
+          closeSheet(); toast(p ? "Produto salvo" : "Produto cadastrado");
+        };
+        if (p) $("#fp-del button", sh).onclick = () => askConfirm($("#fp-del", sh), "Apagar " + p.nome + " do estoque?", "Apagar", () => { del("produtos", id); closeSheet(); toast("Produto apagado"); });
+      });
+  }
+
+  function fVenda(prodId) {
+    if (!produtos().length) { toast("Cadastre um produto primeiro"); fProduto(); return; }
+    const ps = produtos().filter(p => (Number(p.qtd) || 0) > 0 || p.id === prodId);
+    if (!ps.length) { toast("Todos os produtos estão zerados"); return; }
+    openSheet("Registrar venda",
+      '<label class="field">Produto<select id="fv-prod">' + ps.map(p => '<option value="' + esc(p.id) + '"' + (p.id === prodId ? " selected" : "") + ">" + esc(p.nome) + " (tem " + (Number(p.qtd) || 0) + ")</option>").join("") + "</select></label>" +
+      '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="1" id="fv-qtd" value="1"></label><label class="field">Valor total<input type="text" inputmode="decimal" id="fv-valor" placeholder="R$ 0,00"></label></div>' +
+      '<label class="field">Para quem?<select id="fv-cli"><option value="">Venda avulsa (sem anotar cliente)</option>' + clientes().map(c => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join("") + '<option value="__nova">+ Cliente nova</option></select></label>' +
+      '<label class="field" id="fv-nova-w" hidden>Nome da cliente<input type="text" id="fv-nova" placeholder="Ex: Maria da padaria"></label>' +
+      '<div id="fv-pg" hidden style="display:flex;flex-direction:column;gap:14px"><div class="seg" role="group"><button data-pg="vista" aria-pressed="false">Pagou na hora</button><button data-pg="parcelado" aria-pressed="true">Vai pagar depois</button></div>' +
+      '<div class="row" id="fv-parc"><label class="field">Parcelas' + parcSel("fv-n", 1) + '</label><label class="field">1º pagamento<input type="date" id="fv-venc" value="' + addMonths(today(), 1) + '"></label></div></div>' +
+      '<div class="summary" id="fv-sum"></div><p class="err" id="fv-err" hidden></p>' +
+      '<button class="btn btn-primary btn-block" id="fv-ok">' + I.check + "Confirmar venda</button>",
+      sh => {
+        let pg = "parcelado", tocado = false;
+        const prod = () => S.produtos[$("#fv-prod", sh).value];
+        const qtd = () => Math.max(1, parseInt($("#fv-qtd", sh).value, 10) || 1);
+        const auto = () => { if (tocado) return; const p = prod(); $("#fv-valor", sh).value = p && p.preco ? moneyInput(p.preco * qtd()) : ""; };
+        function upd() {
+          const cli = $("#fv-cli", sh).value;
+          $("#fv-nova-w", sh).hidden = cli !== "__nova"; $("#fv-pg", sh).hidden = !cli; $("#fv-parc", sh).hidden = pg !== "parcelado";
+          sh.querySelectorAll("[data-pg]").forEach(b => b.setAttribute("aria-pressed", b.dataset.pg === pg));
+          const p = prod(), v = parseMoney($("#fv-valor", sh).value), n = parseInt($("#fv-n", sh).value, 10) || 1, have = Number(p && p.qtd) || 0;
+          const lines = [["Estoque fica com", Math.max(0, have - qtd()) + " unidade" + (have - qtd() === 1 ? "" : "s")]];
+          if (v) lines.push(["Valor", brl(v)]);
+          if (cli && pg === "parcelado" && v) lines.push(["Parcelas", n + "x de " + brl(v / n)], ["1º pagamento", fmtDate($("#fv-venc", sh).value)]);
+          $("#fv-sum", sh).innerHTML = lines.map(([a, b]) => '<div class="ln"><span>' + esc(a) + "</span><b>" + esc(b) + "</b></div>").join("");
+        }
+        auto(); upd();
+        $("#fv-prod", sh).onchange = () => { auto(); upd(); };
+        $("#fv-qtd", sh).oninput = () => { auto(); upd(); };
+        $("#fv-valor", sh).oninput = () => { tocado = true; upd(); };
+        $("#fv-cli", sh).onchange = () => { upd(); if ($("#fv-cli", sh).value === "__nova") $("#fv-nova", sh).focus(); };
+        $("#fv-n", sh).onchange = upd; $("#fv-venc", sh).onchange = upd;
+        sh.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { pg = b.dataset.pg; upd(); });
+        $("#fv-ok", sh).onclick = () => {
+          $("#fv-err", sh).hidden = true;
+          const p = prod(); if (!p) return;
+          const pid = $("#fv-prod", sh).value, q = qtd(), have = Number(p.qtd) || 0;
+          if (q > have) return showErr(sh, "#fv-err", "Você só tem " + have + " no estoque.");
+          const valor = parseMoney($("#fv-valor", sh).value);
+          let cid = $("#fv-cli", sh).value, cnome = "";
+          if (cid === "__nova" && !$("#fv-nova", sh).value.trim()) return showErr(sh, "#fv-err", "Escreva o nome da cliente.");
+          if (cid && pg === "parcelado" && !valor) return showErr(sh, "#fv-err", "Coloque o valor para dividir nas parcelas.");
+          const resto = have - q;
+          put("produtos", pid, Object.assign({}, p, { qtd: resto }));
+          if (cid) {
+            let c;
+            if (cid === "__nova") { cid = uid(); c = { nome: $("#fv-nova", sh).value.trim(), telefone: "", compras: [] }; }
+            else c = JSON.parse(JSON.stringify(S.clientes[cid]));
+            cnome = c.nome; c.compras = c.compras || [];
+            const n = pg === "parcelado" ? (parseInt($("#fv-n", sh).value, 10) || 1) : 1;
+            c.compras.push({ id: uid(), data: today(), descricao: (q > 1 ? q + "x " : "") + p.nome, valor, parcelas: dividir(valor, n, pg === "parcelado" ? ($("#fv-venc", sh).value || addMonths(today(), 1)) : today(), pg !== "parcelado") });
+            put("clientes", cid, c);
+          }
+          put("vendas", uid(), { data: today(), produtoId: pid, produtoNome: p.nome, qtd: q, valor, clienteId: cid || "", clienteNome: cnome });
+          closeSheet();
+          toast(resto <= 0 ? "Venda anotada. Acabou o " + p.nome + "!" : resto <= minimo(p) ? "Venda anotada. Atenção: só resta " + resto + "!" : "Venda anotada. Restam " + resto + ".");
+        };
+      });
+  }
+  function dividir(valor, n, primeiro, pago) {
+    const cents = Math.round(valor * 100), base = Math.floor(cents / n), resto = cents - base * n, out = [];
+    for (let i = 0; i < n; i++) out.push({ valor: (base + (i < resto ? 1 : 0)) / 100, vence: addMonths(primeiro, i), pago: !!pago, pagoEm: pago ? today() : "" });
+    return out;
+  }
+
+  function fCliente(id) {
+    const c = id ? S.clientes[id] : null;
+    openSheet(c ? "Editar cliente" : "Nova cliente",
+      '<label class="field">Nome<input type="text" id="fc-nome" value="' + esc(c ? c.nome : "") + '" placeholder="Ex: Maria da padaria"></label>' +
+      '<label class="field">Telefone<span class="hint">Se quiser anotar.</span><input type="tel" id="fc-tel" value="' + esc(c ? c.telefone : "") + '" placeholder="(00) 00000-0000"></label>' +
+      '<p class="err" id="fc-err" hidden></p><button class="btn btn-primary btn-block" id="fc-ok">' + I.check + "Salvar cliente</button>" +
+      (c ? '<div id="fc-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar cliente</button></div>" : ""),
+      sh => {
+        if (!c) $("#fc-nome", sh).focus();
+        $("#fc-ok", sh).onclick = () => {
+          const nome = $("#fc-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fc-err", "Escreva o nome da cliente.");
+          const nid = id || uid();
+          put("clientes", nid, Object.assign({ compras: [] }, c || {}, { nome, telefone: $("#fc-tel", sh).value.trim() }));
+          toast("Cliente salva"); verCliente(nid);
+        };
+        if (c) $("#fc-del button", sh).onclick = () => askConfirm($("#fc-del", sh), "Apagar " + c.nome + " e todas as compras dela?", "Apagar", () => { del("clientes", id); closeSheet(); toast("Cliente apagada"); });
+      });
+  }
+
+  function verCliente(id) {
+    const c = S.clientes[id]; if (!c) return closeSheet();
+    let b = '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatar(c.nome) + "</div>";
+    if (c.telefone) b += '<p style="color:var(--ink-2);font-weight:600">' + I.phone.replace("<svg", '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"') + '<span style="user-select:all">' + esc(c.telefone) + "</span></p>";
+    b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Nova compra</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
+    const compras = (c.compras || []).slice().reverse();
+    if (!compras.length) b += '<div class="empty"><p>Nenhuma compra anotada ainda.</p></div>';
+    compras.forEach(cp => {
+      const ab = (cp.parcelas || []).filter(p => !p.pago).length;
+      b += '<div class="buy"><div class="hd"><div style="min-width:0"><b>' + esc(cp.descricao || "Compra") + '</b><div class="when">Comprou em ' + fmtDate(cp.data) + '</div></div><div style="text-align:right;flex:none"><b class="num">' + brl(cp.valor) + "</b><div>" + (ab ? '<span class="chip amber">' + ab + " em aberto</span>" : '<span class="chip green">Quitada</span>') + "</div></div></div>";
+      (cp.parcelas || []).forEach((pa, i) => {
+        const d = daysUntil(pa.vence), n = cp.parcelas.length;
+        b += '<div class="parc' + (pa.pago ? " paid" : "") + '"><div class="l"><div class="t"><b class="num">' + (n > 1 ? (i + 1) + "ª de " + n + " · " : "") + brl(pa.valor) + "</b><span>" + (pa.pago ? "Paga em " + fmtDate(pa.pagoEm) : (d < 0 ? "Atrasada desde " : "Vence ") + fmtDate(pa.vence)) + "</span></div>" +
+          (pa.pago ? '<span class="chip green">Paga</span>' : '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : quando(d)) + "</span>") + "</div>" +
+          (pa.pago ? '<button class="btn btn-line" data-act="pagar" data-v="0" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">Desfazer</button>'
+                   : '<button class="btn btn-green" data-act="pagar" data-v="1" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">' + I.check + "Recebi esta parcela</button>") + "</div>";
+      });
+      b += '<div><button class="btn btn-line btn-block" style="min-height:46px;font-size:.9rem" data-act="apagar-compra" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '">' + I.trash + "Apagar compra</button></div></div>";
+    });
+    const keep = $(".sheet") ? $(".sheet").scrollTop : 0;
+    openSheet(c.nome, b);
+    $(".sheet").scrollTop = keep;
+  }
+  function pagar(id, cpId, i, v) {
+    const c = JSON.parse(JSON.stringify(S.clientes[id])); const cp = (c.compras || []).find(x => x.id === cpId); if (!cp) return;
+    cp.parcelas[i].pago = v; cp.parcelas[i].pagoEm = v ? today() : "";
+    put("clientes", id, c); verCliente(id);
+    if (v) { const r = abertas(c); toast(r.length ? "Pagamento anotado. Faltam " + brl(devido(c)) : c.nome + " está em dia!"); }
+  }
+  function fCompra(id) {
+    const c = S.clientes[id]; if (!c) return;
+    openSheet("Nova compra",
+      '<p style="color:var(--ink-2)">Para ' + esc(c.nome) + '. Isto não mexe no estoque; para tirar do estoque use "Vender".</p>' +
+      '<label class="field">O que ela comprou<input type="text" id="fk-desc" placeholder="Ex: Kit presente + perfume"></label>' +
+      '<label class="field">Valor total<input type="text" inputmode="decimal" id="fk-valor" placeholder="R$ 0,00"></label>' +
+      '<div class="row"><label class="field">Parcelas' + parcSel("fk-n", 2) + '</label><label class="field">1º pagamento<input type="date" id="fk-venc" value="' + addMonths(today(), 1) + '"></label></div>' +
+      '<p class="err" id="fk-err" hidden></p><button class="btn btn-primary btn-block" id="fk-ok">' + I.check + "Salvar compra</button>",
+      sh => {
+        $("#fk-ok", sh).onclick = () => {
+          const valor = parseMoney($("#fk-valor", sh).value); if (!valor) return showErr(sh, "#fk-err", "Coloque o valor da compra.");
+          const cc = JSON.parse(JSON.stringify(c)); cc.compras = cc.compras || [];
+          cc.compras.push({ id: uid(), data: today(), descricao: $("#fk-desc", sh).value.trim() || "Compra", valor, parcelas: dividir(valor, parseInt($("#fk-n", sh).value, 10) || 1, $("#fk-venc", sh).value || addMonths(today(), 1), false) });
+          put("clientes", id, cc); toast("Compra anotada"); verCliente(id);
+        };
+      });
+  }
+
+  function fCiclo(id, marca) {
+    const c = id ? S.ciclos[id] : null; const m = c ? c.marca : (marca || "natura");
+    const ult = !c ? ciclos().filter(x => x.marca === m).pop() : null;
+    const ini = c ? c.inicio : ult && ult.fim >= addDays(today(), -30) ? addDays(ult.fim, 1) : today();
+    const fim = c ? c.fim : addDays(ini, 20);
+    const sug = !c && ult && /\d+/.test(ult.nome || "") ? String(ult.nome).replace(/\d+/, n => +n + 1) : "";
+    openSheet(c ? "Editar ciclo" : "Novo ciclo",
+      '<label class="field">Marca' + marcaSel("fy-marca", m, true) + "</label>" +
+      '<label class="field">Nome do ciclo<span class="hint">Como a marca chama. Ex: Ciclo 18</span><input type="text" id="fy-nome" value="' + esc(c ? c.nome : sug) + '" placeholder="Ciclo"></label>' +
+      '<div class="row"><label class="field">Começa<input type="date" id="fy-ini" value="' + ini + '"></label><label class="field">Fecha<input type="date" id="fy-fim" value="' + fim + '"></label></div>' +
+      '<p class="err" id="fy-err" hidden></p><button class="btn btn-primary btn-block" id="fy-ok">' + I.check + "Salvar ciclo</button>" +
+      (c ? '<div id="fy-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar ciclo</button></div>" : ""),
+      sh => {
+        $("#fy-ok", sh).onclick = () => {
+          const i = $("#fy-ini", sh).value, f = $("#fy-fim", sh).value;
+          if (!i || !f) return showErr(sh, "#fy-err", "Escolha as duas datas.");
+          if (f < i) return showErr(sh, "#fy-err", "A data de fechar precisa ser depois do começo.");
+          put("ciclos", id || uid(), { marca: $("#fy-marca", sh).value, nome: $("#fy-nome", sh).value.trim() || "Ciclo", inicio: i, fim: f, pedidoFeito: c ? !!c.pedidoFeito : false });
+          closeSheet(); toast("Ciclo salvo");
+        };
+        if (c) $("#fy-del button", sh).onclick = () => askConfirm($("#fy-del", sh), "Apagar " + (c.nome || "este ciclo") + "?", "Apagar", () => { del("ciclos", id); closeSheet(); toast("Ciclo apagado"); });
+      });
+  }
+
+  function fMenu() {
+    openSheet("Menu",
+      (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
+      '<details class="help" open><summary>Colocar o app na tela do celular' + I.down + "</summary><ol><li>Abra este site no <b>Chrome</b>.</li><li>Toque nos três pontinhos <b>⋮</b> no canto de cima.</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Pronto: o ícone aparece junto com os outros apps.</li></ol></details>" +
+      '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
+      (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
+      sh => {
+        if (user) $("p b", sh).textContent = user.email;
+        $("#m-backup", sh).onclick = () => {
+          const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
+          const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "estoque-backup-" + today() + ".json"; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        };
+        if (sb) $("#m-sair", sh).onclick = async () => { await sb.auth.signOut(); closeSheet(); };
+      });
+  }
+
+  /* ================= events ================= */
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-act]"); if (!b || b.tagName === "INPUT") return;
+    const a = b.dataset.act, id = b.dataset.id;
+    switch (a) {
+      case "fechar": closeSheet(); break;
+      case "menu": fMenu(); break;
+      case "go": tab = b.dataset.tab; busca = ""; if (b.dataset.low) filtro = "acabando"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
+      case "vender": fVenda(id); break;
+      case "novo-produto": fProduto(); break;
+      case "editar-produto": fProduto(id); break;
+      case "mais": case "menos": {
+        const p = S.produtos[id]; if (!p) break;
+        const q = Math.max(0, (Number(p.qtd) || 0) + (a === "mais" ? 1 : -1));
+        put("produtos", id, Object.assign({}, p, { qtd: q }));
+        if (a === "menos" && q <= minimo(p)) toast(q <= 0 ? "Acabou o " + p.nome : "Atenção: só resta " + q + " de " + p.nome);
+        break;
+      }
+      case "filtro": filtro = b.dataset.k; render(); break;
+      case "novo-cliente": fCliente(); break;
+      case "editar-cliente": fCliente(id); break;
+      case "ver-cliente": verCliente(id); break;
+      case "nova-compra": fCompra(id); break;
+      case "pagar": pagar(id, b.dataset.c, +b.dataset.i, b.dataset.v === "1"); break;
+      case "apagar-compra": askConfirm(b.parentElement, "Apagar esta compra e as parcelas dela?", "Apagar", () => {
+        const c = JSON.parse(JSON.stringify(S.clientes[id])); c.compras = (c.compras || []).filter(x => x.id !== b.dataset.c);
+        put("clientes", id, c); verCliente(id); toast("Compra apagada");
+      }, () => verCliente(id)); break;
+      case "novo-ciclo": fCiclo(null, b.dataset.marca); break;
+      case "editar-ciclo": fCiclo(id); break;
+    }
+  });
+  document.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.act === "toggle-pedido") { const c = S.ciclos[t.dataset.id]; if (c) { put("ciclos", t.dataset.id, Object.assign({}, c, { pedidoFeito: t.checked })); if (t.checked) toast("Pedido anotado"); } }
+  });
+  document.addEventListener("input", e => { if (e.target.id === "busca" || e.target.id === "buscaCli") { busca = e.target.value; render(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#sheetWrap")) closeSheet(); });
+
+  /* ================= login ================= */
+  function showLogin(modo) {
+    $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
+    const criar = modo === "criar";
+    L.innerHTML = '<div class="login-in"><div class="logo">' + I.box + "</div><div><h1>Estoque da " + esc(NOME) + '</h1><p class="lead">Produtos, clientes e ciclos da Natura e do Boticário, no seu celular.</p></div>' +
+      '<form id="lf" novalidate><label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
+      '<label class="field">Senha<input type="password" id="l-senha" autocomplete="' + (criar ? "new-password" : "current-password") + '" placeholder="' + (criar ? "Pelo menos 6 letras ou números" : "Sua senha") + '"></label>' +
+      '<p class="err" id="l-err" hidden></p><button class="btn btn-primary btn-block" type="submit">' + (criar ? "Criar minha conta" : "Entrar") + "</button>" +
+      '<button type="button" class="switch" id="l-sw">' + (criar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta") + "</button></form>" +
+      '<p class="note">Você só precisa entrar uma vez. O celular lembra.</p></div>';
+    $("#l-sw").onclick = () => showLogin(criar ? "entrar" : "criar");
+    $("#lf").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = $("#l-email").value.trim(), senha = $("#l-senha").value, err = $("#l-err"); err.hidden = true;
+      if (!email || !senha) { err.textContent = "Preencha o e-mail e a senha."; err.hidden = false; return; }
+      const btn = $("#lf button[type=submit]"); btn.disabled = true; btn.textContent = "Aguarde…";
+      const r = criar ? await sb.auth.signUp({ email, password: senha }) : await sb.auth.signInWithPassword({ email, password: senha });
+      btn.disabled = false; btn.textContent = criar ? "Criar minha conta" : "Entrar";
+      if (r.error) {
+        const m = r.error.message || "";
+        err.textContent = /invalid login/i.test(m) ? "E-mail ou senha errados. Confira e tente de novo." : /already registered/i.test(m) ? "Esse e-mail já tem conta. Toque em Entrar." : /password/i.test(m) ? "A senha precisa ter pelo menos 6 letras ou números." : /confirm/i.test(m) ? "Falta confirmar o e-mail. Abra o e-mail que chegou e toque no link." : "Não deu certo. Confira a internet e tente de novo.";
+        err.hidden = false; return;
+      }
+      if (criar && !r.data.session) { err.textContent = "Conta criada! Abra o e-mail que enviamos e toque no link para confirmar. Depois volte aqui e entre."; err.style.color = "var(--green)"; err.hidden = false; }
+    };
+  }
+
+  async function enter(u) {
+    user = u; $("#login").hidden = true; $("#shell").hidden = false;
+    loadCache(); render();
+    try { await flush(); await fetchAll(); setOnline(true); } catch (e) { setOnline(false); }
+    render();
+  }
+
+  async function boot() {
+    if (!sb) { $("#shell").hidden = false; loadCache(); render(); return; }
+    const { data } = await sb.auth.getSession();
+    if (data.session) enter(data.session.user); else showLogin("entrar");
+    sb.auth.onAuthStateChange((ev, session) => {
+      if (session && (!user || user.id !== session.user.id)) enter(session.user);
+      if (!session && user) { user = null; COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
+    });
+  }
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  boot();
+})();
