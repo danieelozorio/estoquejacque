@@ -210,6 +210,7 @@
     h += "</div>";
 
     const cn = cicloAtual("natura"), cb = cicloAtual("boticario");
+    h += cardInstalar();
     h += '<div class="sec-h"><h2>Ciclos</h2></div><div class="cyc-row">' + cycMini("natura", cn) + cycMini("boticario", cb) + "</div>";
     h += "</div>";
     return h;
@@ -552,7 +553,7 @@
   function fMenu() {
     openSheet("Menu",
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
-      '<details class="help" open><summary>Colocar o app na tela do celular' + I.down + "</summary><ol><li>Abra este site no <b>Chrome</b>.</li><li>Toque nos três pontinhos <b>⋮</b> no canto de cima.</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li><li>Pronto: o ícone aparece junto com os outros apps.</li></ol></details>" +
+      '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
@@ -566,6 +567,52 @@
       });
   }
 
+
+  /* ================= instalar ================= */
+  let promptInstalar = null;
+  const instalado = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const ehCelular = () => ehIOS() || /android|mobile/i.test(navigator.userAgent);
+  const SITE = location.origin + location.pathname.replace(/index\.html$/, "");
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); promptInstalar = e; render(); const b = $("#l-inst"); if (b) b.hidden = false; });
+  window.addEventListener("appinstalled", () => { promptInstalar = null; toast("App instalado! Procure o ícone Estoque."); closeSheet(); render(); });
+  async function instalar() {
+    if (promptInstalar) {
+      const p = promptInstalar; promptInstalar = null;
+      try { await p.prompt(); const r = await p.userChoice; if (r && r.outcome === "accepted") { closeSheet(); render(); return; } } catch (e) {}
+      render();
+    }
+    fInstalar();
+  }
+  function baixarAtalho() {
+    const txt = "[InternetShortcut]\r\nURL=" + SITE + "\r\nIconIndex=0\r\nIconFile=" + SITE + "icons/icon.ico\r\n";
+    const blob = new Blob([txt], { type: "application/octet-stream" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Estoque da " + NOME + ".url"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast("Atalho baixado. Arraste da pasta Downloads para a área de trabalho.");
+  }
+  function fInstalar() {
+    let passos;
+    if (ehIOS()) passos = ["Abra este site no <b>Safari</b>.", "Toque no botão de <b>compartilhar</b> (o quadrado com a seta para cima).", "Role e toque em <b>Adicionar à Tela de Início</b>.", "Toque em <b>Adicionar</b>. O ícone aparece com os outros apps."];
+    else if (ehCelular()) passos = ["Abra este site no <b>Chrome</b>.", "Toque nos três pontinhos <b>⋮</b> no canto de cima.", "Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.", "Confirme. O ícone aparece junto com os outros apps."];
+    else passos = ["Abra este site no <b>Chrome</b> ou no <b>Edge</b>.", "Na barra de endereço, lá em cima à direita, clique no ícone de <b>instalar</b> (um monitor com uma setinha).", "Se não aparecer, clique nos três pontinhos <b>⋮</b> e procure <b>Instalar Estoque</b> (no Chrome fica em <b>Transmitir, salvar e compartilhar</b>).", "Clique em <b>Instalar</b>. O app ganha ícone na área de trabalho e no menu Iniciar."];
+    openSheet("Instalar o app",
+      '<p style="color:var(--ink-2)">Assim o Estoque abre direto por um ícone, como qualquer outro aplicativo.</p>' +
+      (promptInstalar ? '<button class="btn btn-primary btn-block" id="fi-go">' + I.download + "Instalar agora</button>" : "") +
+      '<div class="steps">' + passos.map((t, i) => '<div class="step"><span class="n">' + (i + 1) + "</span><p>" + t + "</p></div>").join("") + "</div>" +
+      (!ehCelular() ? '<div class="alt"><b>Prefere um atalho simples?</b><p>Baixe um ícone que abre o site no navegador. Depois é só arrastar para a área de trabalho.</p><button class="btn btn-ghost btn-block" id="fi-url">' + I.download + "Baixar atalho para a área de trabalho</button></div>" : "") +
+      '<div class="alt"><b>Endereço do site</b><p style="user-select:all;overflow-wrap:anywhere">' + esc(SITE) + '</p><button class="btn btn-line btn-block" id="fi-copy">Copiar endereço</button></div>',
+      sh => {
+        const go = $("#fi-go", sh); if (go) go.onclick = instalar;
+        const u = $("#fi-url", sh); if (u) u.onclick = baixarAtalho;
+        $("#fi-copy", sh).onclick = async () => { try { await navigator.clipboard.writeText(SITE); toast("Endereço copiado"); } catch (e) { toast("Segure o dedo no endereço para copiar"); } };
+      });
+  }
+  function cardInstalar() {
+    if (instalado()) return "";
+    return '<div class="install"><div class="ic"><img src="icons/icon-192.png" alt=""></div><div class="tx"><b>Instale o app</b><span>' + (ehCelular() ? "Tenha um ícone na tela do celular." : "Tenha um ícone na área de trabalho.") + '</span></div><button class="btn btn-primary" data-act="instalar">Instalar</button></div>';
+  }
+
   /* ================= events ================= */
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b || b.tagName === "INPUT") return;
@@ -573,6 +620,7 @@
     switch (a) {
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
+      case "instalar": instalar(); break;
       case "go": tab = b.dataset.tab; busca = ""; if (b.dataset.low) filtro = "acabando"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
       case "vender": fVenda(id); break;
       case "novo-produto": fProduto(); break;
@@ -614,7 +662,8 @@
       '<label class="field">Senha<input type="password" id="l-senha" autocomplete="' + (criar ? "new-password" : "current-password") + '" placeholder="' + (criar ? "Pelo menos 6 letras ou números" : "Sua senha") + '"></label>' +
       '<p class="err" id="l-err" hidden></p><button class="btn btn-primary btn-block" type="submit">' + (criar ? "Criar minha conta" : "Entrar") + "</button>" +
       '<button type="button" class="switch" id="l-sw">' + (criar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta") + "</button></form>" +
-      '<p class="note">Você só precisa entrar uma vez. O celular lembra.</p></div>';
+      (instalado() ? "" : '<button type="button" class="btn btn-ghost btn-block" id="l-inst" data-act="instalar">' + I.download + "Instalar o app</button>") +
+      '<p class="note">Você só precisa entrar uma vez. O aparelho lembra.</p></div>';
     $("#l-sw").onclick = () => showLogin(criar ? "entrar" : "criar");
     $("#lf").onsubmit = async (e) => {
       e.preventDefault();
