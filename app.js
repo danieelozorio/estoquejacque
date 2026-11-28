@@ -567,7 +567,7 @@
       const email = $("#l-email").value.trim(), senha = $("#l-senha").value, err = $("#l-err"); err.hidden = true;
       if (!email || !senha) { err.textContent = "Preencha o e-mail e a senha."; err.hidden = false; return; }
       const btn = $("#lf button[type=submit]"); btn.disabled = true; btn.textContent = "Aguarde…";
-      const r = criar ? await sb.auth.signUp({ email, password: senha }) : await sb.auth.signInWithPassword({ email, password: senha });
+      const r = criar ? await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password: senha });
       btn.disabled = false; btn.textContent = criar ? "Criar minha conta" : "Entrar";
       if (r.error) {
         const m = r.error.message || "";
