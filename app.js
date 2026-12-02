@@ -67,6 +67,8 @@
     download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
     image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
+    cake: '<svg viewBox="0 0 24 24"><path d="M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 16c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0"/><path d="M12 12V8M12 5.5c.8-.8.8-1.7 0-2.5-.8.8-.8 1.7 0 2.5z"/></svg>',
+    whats: '<svg viewBox="0 0 24 24"><path d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3 3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-1-.5-1.8-1.3-2.3-2.3l.8-1-1-2z"/></svg>',
     phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>'
   };
 
@@ -145,6 +147,21 @@
   }
   const proxCodigo = () => Object.values(S.clientes).reduce((m, c) => Math.max(m, parseInt(c.codigo, 10) || 0), 0) + 1;
   const codTag = (c) => c.codigo ? '<span class="cod num">Nº ' + esc(c.codigo) + "</span>" : "";
+  const MESES_LONGO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function diasAniv(mmdd) {
+    if (!/^\d{2}-\d{2}$/.test(mmdd || "")) return null;
+    const [m, d] = mmdd.split("-").map(Number), hoje = toDate(today());
+    const em = (y) => { const last = new Date(y, m, 0).getDate(); return new Date(y, m - 1, Math.min(d, last)); };
+    let n = em(hoje.getFullYear()); if (n < hoje) n = em(hoje.getFullYear() + 1);
+    return Math.round((n - hoje) / 86400000);
+  }
+  const fmtAniv = (mmdd) => { const [m, d] = mmdd.split("-").map(Number); return d + " de " + MESES_LONGO[m - 1]; };
+  const aniversariantes = (dias) => clientes().map(c => ({ c, d: diasAniv(c.aniversario) })).filter(x => x.d !== null && x.d <= dias).sort((a, b) => a.d - b.d);
+  function linkParabens(c) {
+    const dig = String(c.telefone || "").replace(/\D/g, ""); if (dig.length < 10) return "";
+    const num = dig.length <= 11 ? "55" + dig : dig;
+    return "https://wa.me/" + num + "?text=" + encodeURIComponent("Feliz aniversário, " + String(c.nome).split(" ")[0] + "! Muitas felicidades. Um beijo, " + NOME + ".");
+  }
   function garantirCodigos() {
     const sem = clientes().filter(c => !c.codigo).sort((a, b) => a.id.localeCompare(b.id));
     sem.forEach(c => { const v = Object.assign({}, S.clientes[c.id], { codigo: String(proxCodigo()) }); delete v.id; put("clientes", c.id, v); });
@@ -177,7 +194,8 @@
     document.querySelectorAll("#tabs button[data-tab]").forEach(b => {
       b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
       const old = b.querySelector(".badge"); if (old) old.remove();
-      if (b.dataset.tab === "inicio" && av.length) { const d = document.createElement("span"); d.className = "badge"; d.textContent = av.length > 9 ? "9+" : av.length; b.appendChild(d); }
+      const nAv = av.length + aniversariantes(0).length;
+      if (b.dataset.tab === "inicio" && nAv) { const d = document.createElement("span"); d.className = "badge"; d.textContent = nAv > 9 ? "9+" : nAv; b.appendChild(d); }
     });
     const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
     $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : vInicio(av);
@@ -205,6 +223,14 @@
       '<button class="q" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
       '<button class="q" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button></div>";
 
+    const aniv = aniversariantes(7);
+    if (aniv.length) {
+      const hoje = aniv.filter(x => x.d === 0);
+      h += '<section class="bday' + (hoje.length ? " today" : "") + '"><div class="bday-h"><span class="bday-ic">' + I.cake + '</span><div><b>' + (hoje.length ? (hoje.length === 1 ? "Hoje é aniversário da " + esc(hoje[0].c.nome.split(" ")[0]) + "!" : "Hoje tem " + hoje.length + " aniversariantes!") : "Aniversários da semana") + '</b><span>' + (hoje.length ? "Que tal mandar os parabéns?" : "Próximos 7 dias") + "</span></div></div>";
+      h += '<div class="bday-list">' + aniv.map(x => { const w = linkParabens(x.c);
+        return '<div class="bday-it"><button class="bday-who" data-act="ver-cliente" data-id="' + esc(x.c.id) + '">' + avatar(x.c.nome) + '<span><b>' + esc(x.c.nome) + "</b><span>" + (x.d === 0 ? "Hoje" : x.d === 1 ? "Amanhã" : "Em " + x.d + " dias") + " · " + fmtAniv(x.c.aniversario) + "</span></span></button>" +
+          (w ? '<a class="bday-wa" href="' + esc(w) + '" target="_blank" rel="noopener" aria-label="Mandar parabéns no WhatsApp">' + I.whats + "</a>" : "") + "</div>"; }).join("") + "</div></section>";
+    }
     h += '<div class="sec-h"><h2>Precisa de atenção</h2>' + (av.length ? '<span class="count">' + av.length + "</span>" : "") + "</div>";
     h += '<div class="att">';
     if (!av.length) h += '<div class="all-good"><span class="att-ico green">' + I.checkCircle + '</span><div class="att-txt"><b>Tudo em dia!</b><span>Nada acabando, nenhuma parcela vencendo e nenhum ciclo fechando.</span></div></div>';
@@ -257,6 +283,10 @@
     return '<div class="empty"><div class="ill">' + icon + "</div><b>" + esc(title) + "</b><p>" + esc(text) + '</p><button class="btn btn-primary btn-block" data-act="' + act + '">' + I.plus + esc(label) + "</button></div>";
   }
 
+  function anivChip(c) {
+    const d = diasAniv(c.aniversario); if (d === null) return "";
+    return '<span class="chip ' + (d === 0 ? "bday-chip-today" : d <= 7 ? "bday-chip" : "gray") + '">' + I.cake.replace("<svg", '<svg style="width:14px;height:14px"') + (d === 0 ? "Hoje!" : c.aniversario.split("-").reverse().join("/")) + "</span>";
+  }
   function vClientes() {
     const all = clientes();
     let h = '<div class="wrap page-top"><div class="page-h"><h1>Clientes</h1><button class="btn btn-dark" data-act="novo-cliente">' + I.plus + "Cliente</button></div>";
@@ -270,7 +300,7 @@
       const ab = abertas(c), prox = ab[0]; let tag;
       if (prox) { const d = daysUntil(prox.parcela.vence); tag = '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : "Próxima " + fmtNice(prox.parcela.vence)) + "</span>"; }
       else tag = '<span class="chip green">Em dia</span>';
-      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatar(c.nome) + '<span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span>" + tag + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
+      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatar(c.nome) + '<span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span class=\"tags\">" + tag + anivChip(c) + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
     }).join("") + "</div></div>";
     return h;
   }
@@ -471,6 +501,9 @@
       '<div class="row"><label class="field" style="flex:0 0 108px">Nº cadastro<input type="text" inputmode="numeric" id="fc-cod" value="' + esc(c ? c.codigo || "" : String(proxCodigo())) + '"></label>' +
       '<label class="field">Nome<input type="text" id="fc-nome" value="' + esc(c ? c.nome : "") + '" placeholder="Ex: Maria da padaria"></label></div>' +
       '<label class="field">Telefone<span class="hint">Se quiser anotar.</span><input type="tel" id="fc-tel" value="' + esc(c ? c.telefone : "") + '" placeholder="(00) 00000-0000"></label>' +
+      (() => { const [am, ad] = (c && c.aniversario ? c.aniversario : "-").split("-");
+        return '<div class="field">Aniversário<span class="hint">O app avisa na semana do aniversário.</span><div class="row"><select id="fc-ad" aria-label="Dia"><option value="">Dia</option>' + Array.from({ length: 31 }, (_, i) => { const v = pad(i + 1); return '<option value="' + v + '"' + (v === ad ? " selected" : "") + ">" + (i + 1) + "</option>"; }).join("") +
+          '</select><select id="fc-am" aria-label="Mês"><option value="">Mês</option>' + MESES_LONGO.map((n, i) => { const v = pad(i + 1); return '<option value="' + v + '"' + (v === am ? " selected" : "") + ">" + n.charAt(0).toUpperCase() + n.slice(1) + "</option>"; }).join("") + "</select></div></div>"; })() +
       (!c ? '<div class="alt"><b>Ela já está te devendo?</b><p>Coloque o valor que está em aberto hoje. O app divide nas parcelas e já entra no total a receber.</p>' +
         '<label class="field">Valor em aberto<input type="text" inputmode="decimal" id="fc-aberto" placeholder="R$ 0,00"></label>' +
         '<div class="row"><label class="field">Parcelas' + parcSel("fc-n", 1) + '</label><label class="field">Próximo pagamento<input type="date" id="fc-venc" value="' + addMonths(today(), 1) + '"></label></div><div class="summary" id="fc-sum" hidden></div></div>' : "") +
@@ -486,9 +519,12 @@
         $("#fc-ok", sh).onclick = () => {
           const nome = $("#fc-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fc-err", "Escreva o nome da cliente.");
           const cod = $("#fc-cod", sh).value.trim();
+          const ad = $("#fc-ad", sh).value, am = $("#fc-am", sh).value;
+          if ((ad && !am) || (!ad && am)) return showErr(sh, "#fc-err", "Escolha o dia e o mês do aniversário.");
+          if (ad && am && +ad > new Date(2024, +am, 0).getDate()) return showErr(sh, "#fc-err", "Esse dia não existe nesse mês.");
           if (cod && Object.entries(S.clientes).some(([k, x]) => k !== id && String(x.codigo || "") === cod)) return showErr(sh, "#fc-err", "Já tem uma cliente com o Nº " + cod + ".");
           const nid = id || uid();
-          const novo = Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim() });
+          const novo = Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim(), aniversario: ad && am ? am + "-" + ad : "" });
           const aberto = !c ? parseMoney($("#fc-aberto", sh).value) : 0;
           if (aberto) novo.compras = (novo.compras || []).concat([{ id: uid(), data: today(), descricao: "Valor em aberto anterior", valor: aberto, parcelas: dividir(aberto, parseInt($("#fc-n", sh).value, 10) || 1, $("#fc-venc", sh).value || addMonths(today(), 1), false) }]);
           put("clientes", nid, novo);
@@ -501,6 +537,9 @@
   function verCliente(id) {
     const c = S.clientes[id]; if (!c) return closeSheet();
     let b = (c.codigo ? '<p class="cod-line">Cadastro <b class="num">Nº ' + esc(c.codigo) + "</b></p>" : "") + '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatar(c.nome) + "</div>";
+    if (c.aniversario) { const d = diasAniv(c.aniversario), w = linkParabens(c);
+      b += '<div class="bday-line' + (d === 0 ? " today" : "") + '">' + I.cake + "<span>Aniversário em <b>" + fmtAniv(c.aniversario) + "</b>" + (d === 0 ? " · é hoje!" : d <= 7 ? " · " + (d === 1 ? "amanhã" : "em " + d + " dias") : "") + "</span>" +
+        (w && d <= 7 ? '<a class="btn btn-green" href="' + esc(w) + '" target="_blank" rel="noopener">' + I.whats + "Parabéns</a>" : "") + "</div>"; }
     if (c.telefone) b += '<p style="color:var(--ink-2);font-weight:600">' + I.phone.replace("<svg", '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"') + '<span style="user-select:all">' + esc(c.telefone) + "</span></p>";
     b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Lançar valor</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
     const compras = (c.compras || []).slice().reverse();
