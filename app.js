@@ -69,6 +69,9 @@
     image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
     cake: '<svg viewBox="0 0 24 24"><path d="M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 16c1.2 1 2.3 1 3.5 0s2.3-1 3.5 0 2.3 1 3.5 0 2.3-1 3.5 0"/><path d="M12 12V8M12 5.5c.8-.8.8-1.7 0-2.5-.8.8-.8 1.7 0 2.5z"/></svg>',
     whats: '<svg viewBox="0 0 24 24"><path d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3 3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8c-1-.5-1.8-1.3-2.3-2.3l.8-1-1-2z"/></svg>',
+    chart: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    back: '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
+    trophy: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M16 5h3v2a3 3 0 0 1-3 3M8 5H5v2a3 3 0 0 0 3 3M12 13v4M8 21h8M9 17h6"/></svg>',
     phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>'
   };
 
@@ -198,7 +201,7 @@
       if (b.dataset.tab === "inicio" && nAv) { const d = document.createElement("span"); d.className = "badge"; d.textContent = nAv > 9 ? "9+" : nAv; b.appendChild(d); }
     });
     const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
-    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : vInicio(av);
+    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "relatorios" ? vRelatorios() : vInicio(av);
     if (fid) { const el = document.getElementById(fid); if (el && el.closest("#app")) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
   }
 
@@ -221,7 +224,8 @@
     h += '<div class="quick">' +
       '<button class="q" data-act="vender"><span class="i">' + I.bag + "</span>Registrar venda</button>" +
       '<button class="q" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
-      '<button class="q" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button></div>";
+      '<button class="q" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button>" +
+      '<button class="q" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button></div>";
 
     const aniv = aniversariantes(7);
     if (aniv.length) {
@@ -330,6 +334,100 @@
       (!old && started ? '<div class="track" role="img" aria-label="' + Math.round(passed / tot * 100) + '% do ciclo já passou"><i style="width:' + Math.round(passed / tot * 100) + '%"></i></div>' : "") +
       (!old ? '<label class="toggle">Já fiz o pedido deste ciclo<input type="checkbox" data-act="toggle-pedido" data-id="' + esc(c.id) + '"' + (c.pedidoFeito ? " checked" : "") + "></label>" : "") +
       '<button class="btn btn-line" data-act="editar-ciclo" data-id="' + esc(c.id) + '">' + I.pencil + "Editar datas</button></article>";
+  }
+
+  /* ================= relatórios ================= */
+  let periodo = "mes";
+  const vendasReais = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => v.tipo !== "gasto");
+  const gastos = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => v.tipo === "gasto");
+  function faixa(p) {
+    const t = toDate(today()), y = t.getFullYear(), m = t.getMonth();
+    if (p === "mes") return [isoDate(new Date(y, m, 1)), isoDate(new Date(y, m + 1, 0)), "Este mês"];
+    if (p === "passado") return [isoDate(new Date(y, m - 1, 1)), isoDate(new Date(y, m, 0)), "Mês passado"];
+    if (p === "ano") return [y + "-01-01", y + "-12-31", "Este ano"];
+    return ["0000-00-00", "9999-99-99", "Desde o começo"];
+  }
+  const dentro = (d, f) => d && d >= f[0] && d <= f[1];
+  const ehSaldoAnterior = (cp) => cp.descricao === "Valor em aberto anterior";
+  function numeros(f) {
+    const vend = vendasReais().filter(v => dentro(v.data, f));
+    const vendido = vend.reduce((s, v) => s + (Number(v.valor) || 0), 0);
+    const gasto = gastos().filter(g => dentro(g.data, f)).reduce((s, g) => s + (Number(g.valor) || 0), 0);
+    let recebido = vend.filter(v => !v.clienteId).reduce((s, v) => s + (Number(v.valor) || 0), 0);
+    clientes().forEach(c => (c.compras || []).forEach(cp => (cp.parcelas || []).forEach(pa => { if (pa.pago && dentro(pa.pagoEm, f)) recebido += Number(pa.valor) || 0; })));
+    return { vendido, gasto, recebido, lucro: vendido - gasto, nVendas: vend.length, vend };
+  }
+  function grafico() {
+    const t = toDate(today()), meses = [];
+    for (let i = 5; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth() - i, 1); const f = [isoDate(d), isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0))]; const n = numeros(f); meses.push({ lbl: MESES[d.getMonth()], g: n.gasto, v: n.vendido }); }
+    const max = Math.max(1, ...meses.map(m => Math.max(m.g, m.v)));
+    const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p) * p; })();
+    const W = 340, H = 190, L = 44, B = 26, T = 10, cw = (W - L - 6) / 6, bw = Math.min(16, cw / 3);
+    const y = v => T + (H - T - B) * (1 - v / nice);
+    const fmtK = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toLocaleString("pt-BR");
+    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Gasto e vendido nos últimos 6 meses">';
+    [0, .5, 1].forEach(k => { const v = nice * k, yy = y(v).toFixed(1); svg += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + yy + '" y2="' + yy + '" class="grid"/><text x="' + (L - 6) + '" y="' + (+yy + 4) + '" class="ax" text-anchor="end">' + fmtK(v) + "</text>"; });
+    meses.forEach((m, i) => {
+      const cx = L + cw * i + cw / 2;
+      const hb = (v) => Math.max(v > 0 ? 2 : 0, (H - T - B) * v / nice);
+      svg += '<rect x="' + (cx - bw - 1.5).toFixed(1) + '" y="' + (H - B - hb(m.g)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(m.g).toFixed(1) + '" rx="3" class="b-g"><title>Gastei ' + brl(m.g) + "</title></rect>";
+      svg += '<rect x="' + (cx + 1.5).toFixed(1) + '" y="' + (H - B - hb(m.v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(m.v).toFixed(1) + '" rx="3" class="b-v"><title>Vendi ' + brl(m.v) + "</title></rect>";
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" class="ax' + (i === 5 ? " now" : "") + '" text-anchor="middle">' + m.lbl + "</text>";
+    });
+    return svg + "</svg>";
+  }
+  function vRelatorios() {
+    const f = faixa(periodo), n = numeros(f);
+    let h = '<div class="wrap page-top"><div class="page-h"><button class="btn btn-ghost btn-icon" data-act="go" data-tab="inicio" aria-label="Voltar">' + I.back + '</button><h1 style="flex:1">Relatórios</h1><button class="btn btn-dark" data-act="novo-gasto">' + I.plus + "Gasto</button></div>";
+    h += '<div class="pills" role="group">' + [["mes", "Este mês"], ["passado", "Mês passado"], ["ano", "Este ano"], ["tudo", "Tudo"]].map(([k, t]) => '<button class="pill" data-act="periodo" data-k="' + k + '" aria-pressed="' + (periodo === k) + '">' + t + "</button>").join("") + "</div>";
+    h += '<div class="kpis">' +
+      '<div class="kpi g"><span class="lbl">Gastei nos pedidos</span><span class="val num">' + brl(n.gasto) + "</span></div>" +
+      '<div class="kpi v"><span class="lbl">Vendi</span><span class="val num">' + brl(n.vendido) + '</span><span class="sub">' + n.nVendas + (n.nVendas === 1 ? " venda" : " vendas") + "</span></div>" +
+      '<div class="kpi r"><span class="lbl">Dinheiro que entrou</span><span class="val num">' + brl(n.recebido) + '</span><span class="sub">à vista e parcelas recebidas</span></div>' +
+      '<div class="kpi ' + (n.lucro >= 0 ? "pos" : "neg") + '"><span class="lbl">Vendi menos gastei</span><span class="val num">' + (n.lucro < 0 ? "− " : "") + brl(Math.abs(n.lucro)) + "</span></div></div>";
+    h += '<div class="card-r"><div class="r-h"><b>Últimos 6 meses</b><span class="legend"><i class="lg-g"></i>Gastei <i class="lg-v"></i>Vendi</span></div><div class="chart-wrap">' + grafico() + "</div></div>";
+    // ranking produtos
+    const rp = {}; n.vend.forEach(v => { const k = v.produtoNome || "Produto"; rp[k] = rp[k] || { nome: k, q: 0, v: 0 }; rp[k].q += Number(v.qtd) || 0; rp[k].v += Number(v.valor) || 0; });
+    const topP = Object.values(rp).sort((a, b) => b.q - a.q || b.v - a.v).slice(0, 5);
+    h += '<div class="card-r"><div class="r-h"><b>' + I.trophy + "Produtos mais vendidos</b><span>" + esc(f[2]) + "</span></div>";
+    if (!topP.length) h += '<p class="r-empty">Nenhuma venda nesse período.</p>';
+    const maxQ = Math.max(1, ...topP.map(x => x.q));
+    topP.forEach((x, i) => h += '<div class="rk"><span class="pos p' + (i + 1) + '">' + (i + 1) + '</span><div class="rk-b"><div class="rk-t"><b>' + esc(x.nome) + '</b><span class="num">' + x.q + (x.q === 1 ? " unid." : " unid.") + '</span></div><div class="rk-bar"><i style="width:' + Math.round(x.q / maxQ * 100) + '%"></i></div><span class="rk-s num">' + brl(x.v) + "</span></div></div>");
+    h += "</div>";
+    // ranking clientes
+    const rc = clientes().map(c => { const cps = (c.compras || []).filter(cp => !ehSaldoAnterior(cp) && dentro(cp.data, f)); return { c, n: cps.length, v: cps.reduce((s, cp) => s + (Number(cp.valor) || 0), 0) }; }).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 5);
+    h += '<div class="card-r"><div class="r-h"><b>' + I.trophy + "Clientes que mais compraram</b><span>" + esc(f[2]) + "</span></div>";
+    if (!rc.length) h += '<p class="r-empty">Nenhuma compra de cliente nesse período.</p>';
+    const maxV = Math.max(1, ...rc.map(x => x.v));
+    rc.forEach((x, i) => h += '<button class="rk rk-btn" data-act="ver-cliente" data-id="' + esc(x.c.id) + '"><span class="pos p' + (i + 1) + '">' + (i + 1) + '</span><div class="rk-b"><div class="rk-t"><b>' + codTag(x.c) + esc(x.c.nome) + '</b><span class="num">' + brl(x.v) + '</span></div><div class="rk-bar c"><i style="width:' + Math.round(x.v / maxV * 100) + '%"></i></div><span class="rk-s">' + x.n + (x.n === 1 ? " compra" : " compras") + "</span></div></button>");
+    h += "</div>";
+    // gastos list
+    const gs = gastos().filter(g => dentro(g.data, f));
+    h += '<div class="card-r"><div class="r-h"><b>Gastos anotados</b><span>' + esc(f[2]) + "</span></div>";
+    if (!gs.length) h += '<p class="r-empty">Nenhum gasto anotado. Toque em <b>+ Gasto</b> para anotar o valor de um pedido. Quando você marca "Já fiz o pedido" num ciclo, o app também pergunta o valor.</p>';
+    gs.forEach(g => h += '<button class="gs" data-act="editar-gasto" data-id="' + esc(g.id) + '"><span class="gs-t"><b>' + esc(g.descricao || "Gasto") + "</b><span>" + fmtDate(g.data) + " · " + esc(MARCAS[marcaKey(g.marca)]) + '</span></span><b class="num">' + brl(g.valor) + "</b></button>");
+    h += "</div></div>";
+    return h;
+  }
+  function fGasto(g) {
+    const ed = !!g.id;
+    openSheet(ed ? "Editar gasto" : "Anotar gasto",
+      '<p style="color:var(--ink-2)">Anote quanto você pagou no pedido da Natura ou do Boticário. Entra no relatório de gastos.</p>' +
+      '<label class="field">Valor do pedido<input type="text" inputmode="decimal" id="fg-valor" value="' + esc(g.valor ? moneyInput(g.valor) : "") + '" placeholder="R$ 0,00"></label>' +
+      '<label class="field">Marca' + marcaSel("fg-marca", g.marca || "natura") + "</label>" +
+      '<label class="field">Descrição<input type="text" id="fg-desc" value="' + esc(g.descricao || "") + '" placeholder="Ex: Pedido Natura ciclo 18"></label>' +
+      '<label class="field">Data<input type="date" id="fg-data" value="' + esc(g.data || today()) + '"></label>' +
+      '<p class="err" id="fg-err" hidden></p><button class="btn btn-primary btn-block" id="fg-ok">' + I.check + "Salvar gasto</button>" +
+      (ed ? '<div id="fg-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar gasto</button></div>" : '<button class="btn btn-line btn-block" data-act="fechar">Agora não</button>'),
+      sh => {
+        $("#fg-valor", sh).focus();
+        $("#fg-ok", sh).onclick = () => {
+          const valor = parseMoney($("#fg-valor", sh).value); if (!valor) return showErr(sh, "#fg-err", "Coloque o valor.");
+          put("vendas", g.id || uid(), { tipo: "gasto", valor, marca: $("#fg-marca", sh).value, descricao: $("#fg-desc", sh).value.trim() || "Pedido " + MARCAS[$("#fg-marca", sh).value], data: $("#fg-data", sh).value || today() });
+          closeSheet(); toast("Gasto anotado");
+        };
+        if (ed) $("#fg-del button", sh).onclick = () => askConfirm($("#fg-del", sh), "Apagar este gasto?", "Apagar", () => { del("vendas", g.id); closeSheet(); toast("Gasto apagado"); });
+      });
   }
 
   /* ================= sheets ================= */
@@ -612,6 +710,7 @@
     openSheet("Menu",
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
+      '<button class="btn btn-ghost btn-block" data-act="go" data-tab="relatorios">' + I.chart + "Relatórios</button>" +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
@@ -679,7 +778,7 @@
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
       case "instalar": instalar(); break;
-      case "go": tab = b.dataset.tab; busca = ""; if (b.dataset.low) filtro = "acabando"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
+      case "go": closeSheet(); tab = b.dataset.tab; busca = ""; if (b.dataset.low) filtro = "acabando"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
       case "vender": fVenda(id); break;
       case "novo-produto": fProduto(); break;
       case "editar-produto": fProduto(id); break;
@@ -701,12 +800,15 @@
         put("clientes", id, c); verCliente(id); toast("Compra apagada");
       }, () => verCliente(id)); break;
       case "novo-ciclo": fCiclo(null, b.dataset.marca); break;
+      case "periodo": periodo = b.dataset.k; render(); break;
+      case "novo-gasto": fGasto({}); break;
+      case "editar-gasto": fGasto(Object.assign({ id }, S.vendas[id])); break;
       case "editar-ciclo": fCiclo(id); break;
     }
   });
   document.addEventListener("change", e => {
     const t = e.target;
-    if (t.dataset && t.dataset.act === "toggle-pedido") { const c = S.ciclos[t.dataset.id]; if (c) { put("ciclos", t.dataset.id, Object.assign({}, c, { pedidoFeito: t.checked })); if (t.checked) toast("Pedido anotado"); } }
+    if (t.dataset && t.dataset.act === "toggle-pedido") { const c = S.ciclos[t.dataset.id]; if (c) { put("ciclos", t.dataset.id, Object.assign({}, c, { pedidoFeito: t.checked })); if (t.checked) fGasto({ marca: c.marca, descricao: "Pedido " + (MARCAS[c.marca] || "") + " · " + (c.nome || "Ciclo") }); } }
   });
   document.addEventListener("input", e => { if (e.target.id === "busca" || e.target.id === "buscaCli") { busca = e.target.value; render(); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#sheetWrap")) closeSheet(); });

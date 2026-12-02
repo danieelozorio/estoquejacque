@@ -388,3 +388,49 @@ details.help ol { margin: 12px 0 0; padding-left: 22px; display: flex; flex-dire
 .bday-line b { color: var(--ink); }
 .bday-line.today { background: linear-gradient(150deg, #ffe0ec, #ffd8b8); }
 .bday-line .btn { min-height: 44px; padding: 8px 14px; font-size: .9rem; }
+
+/* ---------- Atalhos 2x2 ---------- */
+.quick { grid-template-columns: 1fr 1fr; }
+.q { flex-direction: row; justify-content: flex-start; text-align: left; padding: 12px; gap: 12px; font-size: .92rem; }
+.q span.i { width: 44px; height: 44px; border-radius: 14px; flex: none; }
+
+/* ---------- Relatórios ---------- */
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kpi { background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; position: relative; overflow: hidden; }
+.kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--k, var(--line)); }
+.kpi.g { --k: #e8833a; } .kpi.v { --k: var(--rose); } .kpi.r { --k: var(--green); } .kpi.pos { --k: var(--green); } .kpi.neg { --k: var(--red); }
+.kpi .lbl { font-size: .72rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.kpi .val { font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.kpi.pos .val { color: var(--green); } .kpi.neg .val { color: var(--red); }
+.kpi .sub { font-size: .75rem; color: var(--ink-2); font-weight: 600; }
+.card-r { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.r-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.r-h b { font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+.r-h b svg { width: 20px; height: 20px; color: #d4a017; }
+.r-h > span { font-size: .8rem; color: var(--ink-3); font-weight: 700; }
+.legend { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-left: 6px; }
+.lg-g { background: #e8833a; } .lg-v { background: var(--rose); }
+.chart-wrap { overflow-x: auto; }
+.chart { width: 100%; min-width: 300px; height: auto; display: block; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .ax { fill: var(--ink-3); font-size: 10px; font-weight: 600; font-family: var(--font); }
+.chart .ax.now { fill: var(--ink); font-weight: 800; }
+.chart .b-g { fill: #e8833a; } .chart .b-v { fill: var(--rose); }
+.r-empty { color: var(--ink-2); font-size: .92rem; }
+.rk { display: flex; gap: 12px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 0; }
+.rk .pos { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; flex: none; background: var(--bg); color: var(--ink-2); }
+.rk .pos.p1 { background: #fbe7a6; color: #8a6100; } .rk .pos.p2 { background: #e6e8ee; color: #4b5563; } .rk .pos.p3 { background: #f6d3b8; color: #8a4b14; }
+.rk-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rk-t { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.rk-t b { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.rk-t span { font-weight: 800; flex: none; }
+.rk-bar { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.rk-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--rose-2), var(--rose)); }
+.rk-bar.c i { background: linear-gradient(90deg, #a46bc9, #7b3fa0); }
+.rk-s { font-size: .78rem; color: var(--ink-3); font-weight: 600; }
+.gs { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border: 0; border-top: 1px solid var(--line); background: none; width: 100%; text-align: left; }
+.gs-t { display: flex; flex-direction: column; min-width: 0; }
+.gs-t b { font-weight: 700; overflow-wrap: anywhere; }
+.gs-t span { font-size: .8rem; color: var(--ink-2); font-weight: 600; }
+.chart rect, .chart text { stroke: none; }
