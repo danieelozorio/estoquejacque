@@ -623,3 +623,8 @@ input[type=text], input[type=search], input[type=number], input[type=date], inpu
 }
 .stat .val.val-money { font-size: 1.12rem; white-space: nowrap; line-height: 1.5; }
 .bday-who > .avatar { display: grid; place-items: center; flex-direction: initial; }
+/* Foto da cliente */
+img.avatar.foto { object-fit: cover; display: block; padding: 0; background: var(--bg); }
+img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px solid rgba(255,255,255,.35); }
+.photo .ph.round { border-radius: 50%; }
+.photo .ph.round img { border-radius: 50%; }

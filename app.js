@@ -42,6 +42,7 @@
     let h = 0; for (const ch of String(nome)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return '<span class="avatar" style="background:linear-gradient(140deg,' + AV_COLORS[h % AV_COLORS.length][0] + "," + AV_COLORS[h % AV_COLORS.length][1] + ')">' + esc(ini.toUpperCase()) + "</span>";
   };
+  const avatarC = (c, grande) => c && c.foto ? '<img class="avatar foto' + (grande ? " grande" : "") + '" alt="" src="' + esc(c.foto) + '">' : avatar(c ? c.nome : "?");
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 
   const I = {
@@ -233,7 +234,7 @@
       const hoje = aniv.filter(x => x.d === 0);
       h += '<section class="bday' + (hoje.length ? " today" : "") + '"><div class="bday-h"><span class="bday-ic">' + I.cake + '</span><div><b>' + (hoje.length ? (hoje.length === 1 ? "Hoje é aniversário da " + esc(hoje[0].c.nome.split(" ")[0]) + "!" : "Hoje tem " + hoje.length + " aniversariantes!") : "Aniversários da semana") + '</b><span>' + (hoje.length ? "Que tal mandar os parabéns?" : "Próximos 7 dias") + "</span></div></div>";
       h += '<div class="bday-list">' + aniv.map(x => { const w = linkParabens(x.c);
-        return '<div class="bday-it"><button class="bday-who" data-act="ver-cliente" data-id="' + esc(x.c.id) + '">' + avatar(x.c.nome) + '<span><b>' + esc(x.c.nome) + "</b><span>" + (x.d === 0 ? "Hoje" : x.d === 1 ? "Amanhã" : "Em " + x.d + " dias") + " · " + fmtAniv(x.c.aniversario) + "</span></span></button>" +
+        return '<div class="bday-it"><button class="bday-who" data-act="ver-cliente" data-id="' + esc(x.c.id) + '">' + avatarC(x.c) + '<span><b>' + esc(x.c.nome) + "</b><span>" + (x.d === 0 ? "Hoje" : x.d === 1 ? "Amanhã" : "Em " + x.d + " dias") + " · " + fmtAniv(x.c.aniversario) + "</span></span></button>" +
           (w ? '<a class="bday-wa" href="' + esc(w) + '" target="_blank" rel="noopener" aria-label="Mandar parabéns no WhatsApp">' + I.whats + "</a>" : "") + "</div>"; }).join("") + "</div></section>";
     }
     h += '<div class="sec-h"><h2>Precisa de atenção</h2>' + (av.length ? '<span class="count">' + av.length + "</span>" : "") + "</div>";
@@ -305,7 +306,7 @@
       const ab = abertas(c), prox = ab[0]; let tag;
       if (prox) { const d = daysUntil(prox.parcela.vence); tag = '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : "Próxima " + fmtNice(prox.parcela.vence)) + "</span>"; }
       else tag = '<span class="chip green">Em dia</span>';
-      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatar(c.nome) + '<span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span class=\"tags\">" + tag + anivChip(c) + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
+      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatarC(c) + '<span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span class=\"tags\">" + tag + anivChip(c) + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
     }).join("") + "</div></div>";
     return h;
   }
@@ -466,11 +467,11 @@
     return out.slice(0, 8);
   }
   const fotoGoogle = (nome, marca) => "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(nome + " " + (MARCAS[marcaKey(marca)] || ""));
-  function redimensionar(file) {
+  function redimensionar(file, maxPx) {
     return new Promise((ok, bad) => {
       const img = new Image(); const url = URL.createObjectURL(file);
       img.onload = () => {
-        const max = 480, r = Math.min(1, max / Math.max(img.width, img.height));
+        const max = maxPx || 480, r = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement("canvas"); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
         ok(c.toDataURL("image/jpeg", 0.78));
@@ -600,6 +601,7 @@
     openSheet(c ? "Editar cliente" : "Nova cliente",
       '<div class="row"><label class="field" style="flex:0 0 108px">Nº cadastro<input type="text" inputmode="numeric" id="fc-cod" value="' + esc(c ? c.codigo || "" : String(proxCodigo())) + '"></label>' +
       '<label class="field">Nome<input type="text" id="fc-nome" value="' + esc(c ? c.nome : "") + '" placeholder="Ex: Maria da padaria"></label></div>' +
+      '<div class="field">Foto da cliente<div class="photo"><div class="ph round" id="fc-ph"></div><div class="ph-acts"><label class="btn btn-soft" for="fc-cam">' + I.camera + 'Tirar foto</label><input type="file" id="fc-cam" accept="image/*" capture="user" hidden><label class="btn btn-ghost" for="fc-gal">' + I.image + 'Escolher da galeria</label><input type="file" id="fc-gal" accept="image/*" hidden><button type="button" class="btn btn-line" id="fc-rm" hidden>' + I.trash + "Tirar a foto</button></div></div></div>" +
       '<label class="field">Telefone<span class="hint">Se quiser anotar.</span><input type="tel" id="fc-tel" value="' + esc(c ? c.telefone : "") + '" placeholder="(00) 00000-0000"></label>' +
       (() => { const [am, ad] = (c && c.aniversario ? c.aniversario : "-").split("-");
         return '<div class="field">Aniversário<span class="hint">O app avisa na semana do aniversário.</span><div class="row"><select id="fc-ad" aria-label="Dia"><option value="">Dia</option>' + Array.from({ length: 31 }, (_, i) => { const v = pad(i + 1); return '<option value="' + v + '"' + (v === ad ? " selected" : "") + ">" + (i + 1) + "</option>"; }).join("") +
@@ -610,6 +612,15 @@
       '<p class="err" id="fc-err" hidden></p><button class="btn btn-primary btn-block" id="fc-ok">' + I.check + "Salvar cliente</button>" +
       (c ? '<div id="fc-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar cliente</button></div>" : ""),
       sh => {
+        let fotoC = c && c.foto ? c.foto : "";
+        const drawF = () => { $("#fc-ph", sh).innerHTML = fotoC ? '<img alt="" src="' + esc(fotoC) + '">' : I.people; $("#fc-rm", sh).hidden = !fotoC; };
+        $("#fc-cam", sh).onchange = $("#fc-gal", sh).onchange = async (e) => {
+          const f = e.target.files && e.target.files[0]; if (!f) return;
+          try { fotoC = await redimensionar(f, 320); drawF(); } catch (er) { showErr(sh, "#fc-err", "Não consegui abrir essa foto. Tente outra."); }
+          e.target.value = "";
+        };
+        $("#fc-rm", sh).onclick = () => { fotoC = ""; drawF(); };
+        drawF();
         if (!c) {
           $("#fc-nome", sh).focus();
           const upd = () => { const v = parseMoney($("#fc-aberto", sh).value), n = parseInt($("#fc-n", sh).value, 10) || 1, el = $("#fc-sum", sh);
@@ -624,7 +635,7 @@
           if (ad && am && +ad > new Date(2024, +am, 0).getDate()) return showErr(sh, "#fc-err", "Esse dia não existe nesse mês.");
           if (cod && Object.entries(S.clientes).some(([k, x]) => k !== id && String(x.codigo || "") === cod)) return showErr(sh, "#fc-err", "Já tem uma cliente com o Nº " + cod + ".");
           const nid = id || uid();
-          const novo = Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim(), aniversario: ad && am ? am + "-" + ad : "" });
+          const novo = Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim(), aniversario: ad && am ? am + "-" + ad : "", foto: fotoC });
           const aberto = !c ? parseMoney($("#fc-aberto", sh).value) : 0;
           if (aberto) novo.compras = (novo.compras || []).concat([{ id: uid(), data: today(), descricao: "Valor em aberto anterior", valor: aberto, parcelas: dividir(aberto, parseInt($("#fc-n", sh).value, 10) || 1, $("#fc-venc", sh).value || addMonths(today(), 1), false) }]);
           put("clientes", nid, novo);
@@ -636,7 +647,7 @@
 
   function verCliente(id) {
     const c = S.clientes[id]; if (!c) return closeSheet();
-    let b = (c.codigo ? '<p class="cod-line">Cadastro <b class="num">Nº ' + esc(c.codigo) + "</b></p>" : "") + '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatar(c.nome) + "</div>";
+    let b = (c.codigo ? '<p class="cod-line">Cadastro <b class="num">Nº ' + esc(c.codigo) + "</b></p>" : "") + '<div class="total-card"><div><div class="lbl">Falta receber</div><div class="v num">' + brl(devido(c)) + "</div></div>" + avatarC(c, true) + "</div>";
     if (c.aniversario) { const d = diasAniv(c.aniversario), w = linkParabens(c);
       b += '<div class="bday-line' + (d === 0 ? " today" : "") + '">' + I.cake + "<span>Aniversário em <b>" + fmtAniv(c.aniversario) + "</b>" + (d === 0 ? " · é hoje!" : d <= 7 ? " · " + (d === 1 ? "amanhã" : "em " + d + " dias") : "") + "</span>" +
         (w && d <= 7 ? '<a class="btn btn-green" href="' + esc(w) + '" target="_blank" rel="noopener">' + I.whats + "Parabéns</a>" : "") + "</div>"; }
