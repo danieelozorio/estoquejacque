@@ -8,7 +8,7 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const brl = (n) => (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const brlShort = (n) => { n = Number(n) || 0; return n >= 10000 ? "R$ " + (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : brl(n); };
+  const brlShort = (n) => { n = Number(n) || 0; return n >= 10000 ? "R$ " + (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : n >= 1000 ? "R$ " + Math.round(n).toLocaleString("pt-BR") : brl(n); };
   const parseMoney = (s) => {
     s = String(s || "").replace(/[^\d,.-]/g, "");
     if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
@@ -35,12 +35,12 @@
   const marcaKey = (m) => MARCAS[m] ? m : "outra";
   const chipMarca = (m) => '<span class="chip ' + marcaKey(m) + '">' + esc(MARCAS[marcaKey(m)]) + "</span>";
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const AV_COLORS = ["#c2185b", "#7b3fa0", "#18794e", "#c2570c", "#1e6fa8", "#a0306b", "#5b6b12"];
+  const AV_COLORS = [["#f0568f", "#b3124f"], ["#a774d6", "#6a2f97"], ["#3cb37a", "#14704a"], ["#f39a4d", "#c0560f"], ["#4b9be0", "#1d5f99"], ["#e3699c", "#9b2a63"], ["#22b3b0", "#0f7a78"]];
   const avatar = (nome) => {
     const parts = String(nome || "?").trim().split(/\s+/);
     const ini = (parts[0][0] || "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "");
     let h = 0; for (const ch of String(nome)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    return '<span class="avatar" style="background:' + AV_COLORS[h % AV_COLORS.length] + '">' + esc(ini.toUpperCase()) + "</span>";
+    return '<span class="avatar" style="background:linear-gradient(140deg,' + AV_COLORS[h % AV_COLORS.length][0] + "," + AV_COLORS[h % AV_COLORS.length][1] + ')">' + esc(ini.toUpperCase()) + "</span>";
   };
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 
@@ -201,6 +201,7 @@
       if (b.dataset.tab === "inicio" && nAv) { const d = document.createElement("span"); d.className = "badge"; d.textContent = nAv > 9 ? "9+" : nAv; b.appendChild(d); }
     });
     const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
+    const app = $("#app"); if (app.dataset.tab !== tab) { app.dataset.tab = tab; app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); clearTimeout(render._t); render._t = setTimeout(() => app.classList.remove("enter"), 700); }
     $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "relatorios" ? vRelatorios() : vInicio(av);
     if (fid) { const el = document.getElementById(fid); if (el && el.closest("#app")) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
   }
@@ -219,13 +220,13 @@
     h += '<div class="stats">' +
       '<button class="stat" data-act="go" data-tab="estoque"><span class="lbl">Estoque</span><span class="val num">' + unidades + '</span><span class="sub">' + ps.length + (ps.length === 1 ? " produto" : " produtos") + "</span></button>" +
       '<button class="stat' + (baixos ? " warn" : "") + '" data-act="go" data-tab="estoque" data-low="1"><span class="lbl">Acabando</span><span class="val num">' + baixos + '</span><span class="sub">' + (baixos === 1 ? "produto" : "produtos") + "</span></button>" +
-      '<button class="stat" data-act="go" data-tab="clientes"><span class="lbl">A receber</span><span class="val num" style="font-size:1.05rem">' + brlShort(aReceber) + '</span><span class="sub">' + (n => n + (n === 1 ? " cliente" : " clientes"))(cs.filter(c => devido(c) > 0).length) + "</span></button></div>";
+      '<button class="stat" data-act="go" data-tab="clientes"><span class="lbl">A receber</span><span class="val num val-money">' + brlShort(aReceber) + '</span><span class="sub">' + (n => n + (n === 1 ? " cliente" : " clientes"))(cs.filter(c => devido(c) > 0).length) + "</span></button></div>";
 
     h += '<div class="quick">' +
-      '<button class="q" data-act="vender"><span class="i">' + I.bag + "</span>Registrar venda</button>" +
-      '<button class="q" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
-      '<button class="q" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button>" +
-      '<button class="q" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button></div>";
+      '<button class="q q1" data-act="vender"><span class="i">' + I.bag + "</span>Registrar venda</button>" +
+      '<button class="q q2" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
+      '<button class="q q3" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button>" +
+      '<button class="q q4" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button></div>";
 
     const aniv = aniversariantes(7);
     if (aniv.length) {
@@ -276,7 +277,7 @@
   }
   function prodCard(p) {
     const q = Number(p.qtd) || 0, low = isLow(p);
-    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top">' + (p.foto ? '<img class="thumb" alt="" src="' + esc(p.foto) + '">' : "") + '<div style="min-width:0;flex:1"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca) +
+    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top">' + (p.foto ? '<img class="thumb" alt="" src="' + esc(p.foto) + '">' : '<span class="thumb ph ' + marcaKey(p.marca) + '">' + I.box + "</span>") + '<div style="min-width:0;flex:1"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca) +
       (q <= 0 ? '<span class="chip red">Acabou</span>' : low ? '<span class="chip red">Acabando</span>' : "") + (p.preco ? '<span class="price num">' + brl(p.preco) + "</span>" : "") + "</div></div>" +
       '<div class="qty"><div class="n num">' + q + '</div><div class="u">' + (q === 1 ? "unid." : "unid.") + "</div></div></div>" +
       '<div class="acts"><div class="stepper"><button data-act="menos" data-id="' + esc(p.id) + '" aria-label="Tirar 1">' + I.minus + '</button><span class="gap"></span><button data-act="mais" data-id="' + esc(p.id) + '" aria-label="Colocar mais 1">' + I.plus + "</button></div>" +
@@ -365,8 +366,9 @@
     const W = 340, H = 190, L = 44, B = 26, T = 10, cw = (W - L - 6) / 6, bw = Math.min(16, cw / 3);
     const y = v => T + (H - T - B) * (1 - v / nice);
     const fmtK = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toLocaleString("pt-BR");
-    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Gasto e vendido nos últimos 6 meses">';
+    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Gasto e vendido nos últimos 6 meses"><defs><linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7a35c"/><stop offset="1" stop-color="#e06d1f"/></linearGradient><linearGradient id="gv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ef5a93"/><stop offset="1" stop-color="#b8155a"/></linearGradient></defs>';
     [0, .5, 1].forEach(k => { const v = nice * k, yy = y(v).toFixed(1); svg += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + yy + '" y2="' + yy + '" class="grid"/><text x="' + (L - 6) + '" y="' + (+yy + 4) + '" class="ax" text-anchor="end">' + fmtK(v) + "</text>"; });
+    svg += '<rect x="' + (L + cw * 5 + 2).toFixed(1) + '" y="' + T + '" width="' + (cw - 4).toFixed(1) + '" height="' + (H - T - B + 4) + '" rx="10" class="now-bg"/>';
     meses.forEach((m, i) => {
       const cx = L + cw * i + cw / 2;
       const hb = (v) => Math.max(v > 0 ? 2 : 0, (H - T - B) * v / nice);
