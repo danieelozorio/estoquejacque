@@ -301,7 +301,8 @@
     h += '<div class="total-card"><div><div class="lbl">Total a receber</div><div class="v num">' + brl(tot) + '</div></div><div style="text-align:right"><div class="lbl">Com parcela aberta</div><div class="v num" style="font-size:1.3rem">' + all.filter(c => devido(c) > 0).length + "</div></div></div>";
     h += '<label class="search">' + I.search + '<input type="search" id="buscaCli" placeholder="Procurar por nome, Nº ou telefone" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar cliente"></label>';
     const l = all.filter(c => !busca || norm(c.nome + " " + (c.codigo || "") + " " + (c.telefone || "")).includes(norm(busca)));
-    l.sort((a, b) => { const pa = abertas(a)[0], pb = abertas(b)[0]; if (!pa && !pb) return 0; if (!pa) return 1; if (!pb) return -1; return String(pa.parcela.vence).localeCompare(String(pb.parcela.vence)); });
+    const numCod = (c) => { const n = parseInt(String(c.codigo || "").replace(/\D/g, ""), 10); return isNaN(n) ? Infinity : n; };
+    l.sort((a, b) => numCod(a) - numCod(b) || String(a.codigo || "").localeCompare(String(b.codigo || "")) || a.nome.localeCompare(b.nome, "pt-BR"));
     h += '<div class="list">' + l.map(c => {
       const ab = abertas(c), prox = ab[0]; let tag;
       if (prox) { const d = daysUntil(prox.parcela.vence); tag = '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : "Próxima " + fmtNice(prox.parcela.vence)) + "</span>"; }
@@ -652,17 +653,24 @@
       b += '<div class="bday-line' + (d === 0 ? " today" : "") + '">' + I.cake + "<span>Aniversário em <b>" + fmtAniv(c.aniversario) + "</b>" + (d === 0 ? " · é hoje!" : d <= 7 ? " · " + (d === 1 ? "amanhã" : "em " + d + " dias") : "") + "</span>" +
         (w && d <= 7 ? '<a class="btn btn-green" href="' + esc(w) + '" target="_blank" rel="noopener">' + I.whats + "Parabéns</a>" : "") + "</div>"; }
     if (c.telefone) b += '<p style="color:var(--ink-2);font-weight:600">' + I.phone.replace("<svg", '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"') + '<span style="user-select:all">' + esc(c.telefone) + "</span></p>";
-    b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Lançar valor</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
+    if (devido(c) > 0) b += '<button class="btn btn-green btn-block btn-pay" data-act="receber" data-id="' + esc(id) + '">' + I.cash + "Registrar pagamento</button>";
+    b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Nova compra</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
+    const pgs = (c.pagamentos || []).slice().reverse();
+    if (pgs.length) {
+      b += '<div class="buy pay-hist"><div class="hd"><b>Pagamentos recebidos</b><b class="num">' + brl(pgs.reduce((s, x) => s + (Number(x.valor) || 0), 0)) + "</b></div>" + pgs.slice(0, 12).map((x, k) =>
+        '<div class="pay-row"><span class="pay-ico">' + I.check + '</span><span class="pay-tx"><b class="num">' + brl(x.valor) + "</b><span>" + fmtDate(x.data) + (x.restante > 0 ? " · ficou faltando " + brl(x.restante) : " · ficou em dia") + "</span></span>" +
+        (k === 0 && x.antes ? '<button class="btn btn-line btn-sm" data-act="desfazer-pg" data-id="' + esc(id) + '">Desfazer</button>' : "") + "</div>").join("") + "</div>";
+    }
     const compras = (c.compras || []).slice().reverse();
     if (!compras.length) b += '<div class="empty"><p>Nenhuma compra anotada ainda.</p></div>';
     compras.forEach(cp => {
       const ab = (cp.parcelas || []).filter(p => !p.pago).length;
       b += '<div class="buy"><div class="hd"><div style="min-width:0"><b>' + esc(cp.descricao || "Compra") + '</b><div class="when">Lançado em ' + fmtDate(cp.data) + '</div></div><div style="text-align:right;flex:none"><b class="num">' + brl(cp.valor) + "</b><div>" + (ab ? '<span class="chip amber">' + ab + " em aberto</span>" : '<span class="chip green">Quitada</span>') + "</div></div></div>";
       (cp.parcelas || []).forEach((pa, i) => {
-        const d = daysUntil(pa.vence), n = cp.parcelas.length;
-        b += '<div class="parc' + (pa.pago ? " paid" : "") + '"><div class="l"><div class="t"><b class="num">' + (n > 1 ? (i + 1) + "ª de " + n + " · " : "") + brl(pa.valor) + "</b><span>" + (pa.pago ? "Paga em " + fmtDate(pa.pagoEm) : (d < 0 ? "Atrasada desde " : "Vence ") + fmtDate(pa.vence)) + "</span></div>" +
+        const d = daysUntil(pa.vence), inteiras = cp.parcelas.filter(x => !x.parcial), n = inteiras.length, pos = inteiras.indexOf(pa);
+        b += '<div class="parc' + (pa.pago ? " paid" : "") + '"><div class="l"><div class="t"><b class="num">' + (pa.parcial ? "Parte paga · " : n > 1 ? (pos + 1) + "ª de " + n + " · " : "") + brl(pa.valor) + "</b><span>" + (pa.pago ? (pa.parcial ? "Pago uma parte em " : "Paga em ") + fmtDate(pa.pagoEm) : (d < 0 ? "Atrasada desde " : "Vence ") + fmtDate(pa.vence)) + "</span></div>" +
           (pa.pago ? '<span class="chip green">Paga</span>' : '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : quando(d)) + "</span>") + "</div>" +
-          (pa.pago ? '<button class="btn btn-line" data-act="pagar" data-v="0" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">Desfazer</button>'
+          (pa.parcial ? "" : pa.pago ? '<button class="btn btn-line" data-act="pagar" data-v="0" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">Desfazer</button>'
                    : '<button class="btn btn-green" data-act="pagar" data-v="1" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">' + I.check + "Recebi esta parcela</button>") + "</div>";
       });
       b += '<div><button class="btn btn-line btn-block" style="min-height:46px;font-size:.9rem" data-act="apagar-compra" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '">' + I.trash + "Apagar compra</button></div></div>";
@@ -673,9 +681,69 @@
   }
   function pagar(id, cpId, i, v) {
     const c = JSON.parse(JSON.stringify(S.clientes[id])); const cp = (c.compras || []).find(x => x.id === cpId); if (!cp) return;
-    cp.parcelas[i].pago = v; cp.parcelas[i].pagoEm = v ? today() : "";
+    const pa = cp.parcelas[i]; pa.pago = v; pa.pagoEm = v ? today() : "";
+    semDesfazer(c);
+    if (v) { pa.pgId = uid(); c.pagamentos = (c.pagamentos || []).concat([{ id: pa.pgId, data: today(), valor: Number(pa.valor) || 0, restante: devido(c) }]); }
+    else if (pa.pgId) { c.pagamentos = (c.pagamentos || []).filter(x => x.id !== pa.pgId); delete pa.pgId; }
     put("clientes", id, c); verCliente(id);
     if (v) { const r = abertas(c); toast(r.length ? "Pagamento anotado. Faltam " + brl(devido(c)) : c.nome + " está em dia!"); }
+  }
+  const semDesfazer = (c) => (c.pagamentos || []).forEach(x => { delete x.antes; });
+  const cent = (v) => Math.round((Number(v) || 0) * 100);
+  function fReceber(id) {
+    const c = S.clientes[id]; if (!c) return;
+    const total = devido(c), prox = abertas(c)[0];
+    openSheet("Registrar pagamento",
+      '<div class="total-card"><div><div class="lbl">' + esc(c.nome) + ' deve</div><div class="v num">' + brl(total) + "</div></div>" + avatarC(c, true) + "</div>" +
+      (prox ? '<p style="color:var(--ink-2)">Próxima parcela: <b class="num">' + brl(prox.parcela.valor) + "</b>, vence " + fmtDate(prox.parcela.vence) + ".</p>" : "") +
+      '<label class="field">Quanto ela pagou<span class="hint">Pode ser qualquer valor, mesmo diferente da parcela.</span><input type="text" inputmode="decimal" id="fr-valor" placeholder="R$ 0,00"></label>' +
+      '<div class="quick-vals">' + [prox ? prox.parcela.valor : 0, total].filter((v, k, a) => v > 0 && a.indexOf(v) === k).map(v => '<button type="button" class="btn btn-line btn-sm" data-v="' + v + '">' + (v === total ? "Tudo " : "Parcela ") + brl(v) + "</button>").join("") + "</div>" +
+      '<label class="field">Dia do pagamento<input type="date" id="fr-data" value="' + today() + '"></label>' +
+      '<label class="field" id="fr-resto-f" hidden>O restante fica para<span class="hint" id="fr-resto-h"></span><input type="date" id="fr-resto" value="' + (prox && prox.parcela.vence >= today() ? prox.parcela.vence : addDays(today(), 15)) + '"></label>' +
+      '<div class="summary" id="fr-sum" hidden></div>' +
+      '<p class="err" id="fr-err" hidden></p><button class="btn btn-green btn-block" id="fr-ok">' + I.check + "Salvar pagamento</button>",
+      sh => {
+        const inp = $("#fr-valor", sh);
+        const upd = () => {
+          const v = cent(parseMoney(inp.value)), sum = $("#fr-sum", sh);
+          let r = v, parte = 0;
+          abertas(c).some(x => { const pv = cent(x.parcela.valor); if (r >= pv) { r -= pv; return false; } parte = r > 0 ? pv - r : 0; return true; });
+          $("#fr-resto-f", sh).hidden = !(v > 0 && parte > 0);
+          if (parte) $("#fr-resto-h", sh).textContent = "Ficam faltando " + brl(parte / 100) + " desta parcela.";
+          sum.hidden = !(v > 0);
+          if (v > cent(total)) sum.innerHTML = '<div class="ln"><span>Esse valor é maior que a dívida</span><b class="num">' + brl(total) + "</b></div>";
+          else if (v > 0) sum.innerHTML = '<div class="ln"><span>Depois deste pagamento, fica devendo</span><b class="num">' + brl((cent(total) - v) / 100) + "</b></div>";
+        };
+        inp.oninput = upd;
+        sh.querySelectorAll(".quick-vals button").forEach(bt => bt.onclick = () => { inp.value = moneyInput(Number(bt.dataset.v)); upd(); });
+        $("#fr-ok", sh).onclick = () => {
+          let v = cent(parseMoney(inp.value));
+          if (!v) return showErr(sh, "#fr-err", "Coloque quanto ela pagou.");
+          if (v > cent(total)) return showErr(sh, "#fr-err", "Ela deve só " + brl(total) + ". Confira o valor.");
+          const data = $("#fr-data", sh).value || today(), resto = $("#fr-resto", sh).value;
+          const cc = JSON.parse(JSON.stringify(c)); semDesfazer(cc);
+          const antes = JSON.parse(JSON.stringify(cc.compras || []));
+          const pago = v;
+          abertas(cc).some(x => {
+            const pa = x.parcela, pv = cent(pa.valor);
+            if (v >= pv) { pa.pago = true; pa.pagoEm = data; v -= pv; return v === 0; }
+            const arr = x.compra.parcelas, k = arr.indexOf(pa);
+            arr.splice(k, 1, { valor: v / 100, vence: pa.vence, pago: true, pagoEm: data, parcial: true }, { valor: (pv - v) / 100, vence: resto || pa.vence, pago: false, pagoEm: "" });
+            v = 0; return true;
+          });
+          cc.pagamentos = (cc.pagamentos || []).concat([{ id: uid(), data, valor: pago / 100, restante: devido(cc), antes }]);
+          put("clientes", id, cc);
+          const falta = devido(cc);
+          toast(falta > 0 ? "Pagamento anotado. Faltam " + brl(falta) : cc.nome + " está em dia!");
+          verCliente(id);
+        };
+      });
+  }
+  function desfazerPg(id) {
+    const c = JSON.parse(JSON.stringify(S.clientes[id])); const pg = (c.pagamentos || [])[c.pagamentos.length - 1];
+    if (!pg || !pg.antes) return;
+    c.compras = pg.antes; c.pagamentos.pop();
+    put("clientes", id, c); toast("Pagamento desfeito"); verCliente(id);
   }
   function fCompra(id) {
     const c = S.clientes[id]; if (!c) return;
@@ -688,7 +756,7 @@
       sh => {
         $("#fk-ok", sh).onclick = () => {
           const valor = parseMoney($("#fk-valor", sh).value); if (!valor) return showErr(sh, "#fk-err", "Coloque o valor da compra.");
-          const cc = JSON.parse(JSON.stringify(c)); cc.compras = cc.compras || [];
+          const cc = JSON.parse(JSON.stringify(c)); cc.compras = cc.compras || []; semDesfazer(cc);
           cc.compras.push({ id: uid(), data: today(), descricao: $("#fk-desc", sh).value.trim() || "Compra", valor, parcelas: dividir(valor, parseInt($("#fk-n", sh).value, 10) || 1, $("#fk-venc", sh).value || addMonths(today(), 1), false) });
           put("clientes", id, cc); toast("Compra anotada"); verCliente(id);
         };
@@ -807,9 +875,11 @@
       case "editar-cliente": fCliente(id); break;
       case "ver-cliente": verCliente(id); break;
       case "nova-compra": fCompra(id); break;
+      case "receber": fReceber(id); break;
+      case "desfazer-pg": desfazerPg(id); break;
       case "pagar": pagar(id, b.dataset.c, +b.dataset.i, b.dataset.v === "1"); break;
       case "apagar-compra": askConfirm(b.parentElement, "Apagar esta compra e as parcelas dela?", "Apagar", () => {
-        const c = JSON.parse(JSON.stringify(S.clientes[id])); c.compras = (c.compras || []).filter(x => x.id !== b.dataset.c);
+        const c = JSON.parse(JSON.stringify(S.clientes[id])); c.compras = (c.compras || []).filter(x => x.id !== b.dataset.c); semDesfazer(c);
         put("clientes", id, c); verCliente(id); toast("Compra apagada");
       }, () => verCliente(id)); break;
       case "novo-ciclo": fCiclo(null, b.dataset.marca); break;

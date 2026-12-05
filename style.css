@@ -628,3 +628,14 @@ img.avatar.foto { object-fit: cover; display: block; padding: 0; background: var
 img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px solid rgba(255,255,255,.35); }
 .photo .ph.round { border-radius: 50%; }
 .photo .ph.round img { border-radius: 50%; }
+
+/* Pagamento com valor livre */
+.btn-pay { min-height: 58px; font-size: 1.05rem; }
+.btn-sm { min-height: 40px; padding: 0 14px; font-size: .88rem; border-radius: 12px; }
+.quick-vals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+.pay-hist { gap: 8px; }
+.pay-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--bg); }
+.pay-ico { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(22,163,74,.14); color: #15803d; }
+.pay-ico svg { width: 18px; height: 18px; }
+.pay-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pay-tx span { font-size: .82rem; color: var(--ink-2); font-weight: 600; }
