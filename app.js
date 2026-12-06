@@ -186,6 +186,7 @@
   /* ================= UI state ================= */
   let tab = readJSON("estoque-jacque:tab", "inicio");
   let filtro = "todas", busca = "";
+  let calOff = 0, calDia = 0;
 
   document.getElementById("tabs").addEventListener("click", e => {
     const b = e.target.closest("button[data-tab]"); if (!b) return;
@@ -211,6 +212,32 @@
     : online ? '<span class="sync"><i></i>Tudo salvo</span>' : '<span class="sync off"><i></i>Sem internet. Salvo no celular, envio depois</span>';
 
   /* ================= views ================= */
+  function calendarioAniv() {
+    const agora = new Date(), base = new Date(agora.getFullYear(), agora.getMonth() + calOff, 1);
+    const ano = base.getFullYear(), mes = base.getMonth(), mm = pad(mes + 1);
+    const nDias = new Date(ano, mes + 1, 0).getDate(), ini = base.getDay();
+    const doMes = clientes().filter(c => c.aniversario && c.aniversario.slice(0, 2) === mm);
+    const porDia = {}; doMes.forEach(c => { const d = +c.aniversario.slice(3, 5); (porDia[d] = porDia[d] || []).push(c); });
+    const hojeD = calOff === 0 ? agora.getDate() : 0;
+    let g = '<section class="cal"><div class="cal-h"><button class="cal-nav" data-act="cal-mes" data-k="-1" aria-label="Mês anterior">' + I.back + '</button><div class="cal-t"><span class="cal-ic">' + I.cake + "</span><b>Aniversários de " + MESES_LONGO[mes] + (ano !== agora.getFullYear() ? " de " + ano : "") + "</b>" +
+      '</div><button class="cal-nav nx" data-act="cal-mes" data-k="1" aria-label="Próximo mês">' + I.back + "</button></div>";
+    g += '<div class="cal-g">' + ["D", "S", "T", "Q", "Q", "S", "S"].map(x => '<span class="cal-wd">' + x + "</span>").join("");
+    for (let i = 0; i < ini; i++) g += "<span></span>";
+    for (let d = 1; d <= nDias; d++) {
+      const cs = porDia[d] || [];
+      const cls = "cal-d" + (cs.length ? " tem" : "") + (d === hojeD ? " hoje" : "") + (d === calDia ? " sel" : "");
+      g += cs.length ? '<button class="' + cls + '" data-act="cal-dia" data-d="' + d + '" aria-label="Dia ' + d + ": " + esc(cs.map(c => c.nome).join(", ")) + '"><span class="n">' + d + '</span><span class="pip">' + (cs.length > 1 ? cs.length : I.cake) + "</span></button>"
+        : '<span class="' + cls + '"><span class="n">' + d + "</span></span>";
+    }
+    g += "</div>";
+    const lista = (calDia && porDia[calDia] ? porDia[calDia] : doMes.slice().sort((a, b) => a.aniversario.localeCompare(b.aniversario)));
+    if (!doMes.length) g += '<p class="cal-vazio">Nenhuma cliente faz aniversário neste mês. Coloque a data no cadastro de cada cliente.</p>';
+    else g += '<div class="cal-l">' + lista.map(c => { const d = +c.aniversario.slice(3, 5), w = linkParabens(c), ehHoje = d === hojeD;
+      return '<div class="cal-it' + (ehHoje ? " hoje" : "") + '"><span class="cal-dt num">' + d + '</span><button class="bday-who" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatarC(c) + "<span><b>" + esc(c.nome) + "</b><span>" + (ehHoje ? "Hoje!" : d + " de " + MESES_LONGO[mes]) + "</span></span></button>" +
+        (w ? '<a class="bday-wa" href="' + esc(w) + '" target="_blank" rel="noopener" aria-label="Mandar parabéns no WhatsApp">' + I.whats + "</a>" : "") + "</div>"; }).join("") +
+      (calDia ? '<button class="btn btn-line btn-sm" data-act="cal-dia" data-d="0">Ver o mês todo</button>' : "") + "</div>";
+    return g + "</section>";
+  }
   function vInicio(av) {
     const ps = produtos(), cs = clientes();
     const unidades = ps.reduce((s, p) => s + (Number(p.qtd) || 0), 0);
@@ -237,6 +264,7 @@
         return '<div class="bday-it"><button class="bday-who" data-act="ver-cliente" data-id="' + esc(x.c.id) + '">' + avatarC(x.c) + '<span><b>' + esc(x.c.nome) + "</b><span>" + (x.d === 0 ? "Hoje" : x.d === 1 ? "Amanhã" : "Em " + x.d + " dias") + " · " + fmtAniv(x.c.aniversario) + "</span></span></button>" +
           (w ? '<a class="bday-wa" href="' + esc(w) + '" target="_blank" rel="noopener" aria-label="Mandar parabéns no WhatsApp">' + I.whats + "</a>" : "") + "</div>"; }).join("") + "</div></section>";
     }
+    h += calendarioAniv();
     h += '<div class="sec-h"><h2>Precisa de atenção</h2>' + (av.length ? '<span class="count">' + av.length + "</span>" : "") + "</div>";
     h += '<div class="att">';
     if (!av.length) h += '<div class="all-good"><span class="att-ico green">' + I.checkCircle + '</span><div class="att-txt"><b>Tudo em dia!</b><span>Nada acabando, nenhuma parcela vencendo e nenhum ciclo fechando.</span></div></div>';
@@ -882,6 +910,8 @@
     switch (a) {
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
+      case "cal-mes": calOff += +b.dataset.k; calDia = 0; render(); break;
+      case "cal-dia": calDia = +b.dataset.d === calDia ? 0 : +b.dataset.d; render(); break;
       case "instalar": instalar(); break;
       case "go": closeSheet(); tab = b.dataset.tab; busca = ""; if (b.dataset.low) filtro = "acabando"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
       case "vender": fVenda(id); break;

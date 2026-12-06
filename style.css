@@ -643,3 +643,30 @@ img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px 
 .modo-hint { margin: -4px 0 0; font-size: .84rem; color: var(--ink-2); font-weight: 600; line-height: 1.4; }
 .modo-hint:empty { display: none; }
 .parc-acts .btn { min-height: 48px; font-size: .9rem; padding: 0 10px; }
+
+/* Calendário de aniversários (sempre no Início) */
+.cal { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+.cal-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-t { display: flex; align-items: center; gap: 10px; font-size: 1.02rem; text-align: center; }
+.cal-t b { font-family: "Bricolage Grotesque", system-ui, sans-serif; font-size: 1.12rem; }
+.cal-ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: linear-gradient(150deg, #ff7aa8, #e0457b); color: #fff; flex: none; }
+.cal-ic svg { width: 18px; height: 18px; }
+.cal-nav { width: 44px; height: 44px; border-radius: 14px; border: 0; background: var(--bg); color: var(--ink); display: grid; place-items: center; flex: none; }
+.cal-nav svg { width: 22px; height: 22px; }
+.cal-nav.nx svg { transform: scaleX(-1); }
+.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-wd { text-align: center; font-size: .75rem; font-weight: 800; color: var(--ink-3); padding-bottom: 2px; }
+.cal-d { position: relative; aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: .95rem; color: var(--ink-2); border: 0; background: none; padding: 0; }
+.cal-d.tem { background: linear-gradient(150deg, #ffe0ec, #ffd8b8); color: #9d1b4f; font-weight: 800; box-shadow: inset 0 0 0 1.5px #f5b8cf; }
+.cal-d.hoje { box-shadow: inset 0 0 0 2px var(--plum); color: var(--ink); }
+.cal-d.tem.hoje { background: linear-gradient(150deg, #e0457b, #ff8a5c); color: #fff; box-shadow: none; }
+.cal-d.sel { outline: 3px solid var(--plum); outline-offset: 1px; }
+.cal-d .pip { position: absolute; right: 2px; top: 2px; min-width: 16px; height: 16px; border-radius: 8px; background: #e0457b; color: #fff; font-size: .62rem; font-weight: 800; display: grid; place-items: center; padding: 0 3px; }
+.cal-d .pip svg { width: 10px; height: 10px; }
+.cal-d.tem.hoje .pip { background: #fff; color: #e0457b; }
+.cal-l { display: flex; flex-direction: column; gap: 8px; }
+.cal-it { display: flex; align-items: center; gap: 10px; background: var(--bg); border-radius: 16px; padding: 8px 10px; }
+.cal-it.hoje { background: linear-gradient(150deg, #ffe0ec, #ffd8b8); }
+.cal-it .bday-who { flex: 1; min-width: 0; }
+.cal-dt { flex: none; width: 34px; text-align: center; font-weight: 800; font-size: 1.1rem; color: #9d1b4f; }
+.cal-vazio { margin: 0; color: var(--ink-2); font-weight: 600; font-size: .9rem; }
