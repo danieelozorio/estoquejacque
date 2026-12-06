@@ -726,3 +726,27 @@ img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px 
 .mm .chip.natura { background: #fff; } .mm .chip.boticario { background: #fff; }
 .mm-top-p { display: flex; gap: 6px; align-items: flex-start; width: 100%; }
 .mm-top-p svg { margin-top: 2px; }
+
+/* Ano a ano */
+.rel-seg button { font-size: .86rem; padding: 10px 4px; }
+.chart .b-ant { fill: #c9bdd0; } .chart .b-atu { fill: var(--rose); }
+.chart .b-proj { fill: rgba(194,24,91,.12); stroke: var(--rose) !important; stroke-width: 1; stroke-dasharray: 3 2; }
+.lg-ant { background: #c9bdd0; } .lg-atu { background: var(--rose); } .lg-proj { background: rgba(194,24,91,.12); border: 1px dashed var(--rose); box-sizing: border-box; }
+.legend { flex-wrap: wrap; justify-content: flex-end; font-size: .78rem; }
+.yy { display: flex; flex-direction: column; }
+.yy-r { display: grid; grid-template-columns: 44px 1fr 1fr 46px; gap: 6px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.yy-r:last-child { border-bottom: 0; }
+.yy-r > span:nth-child(2), .yy-r > span:nth-child(3) { text-align: right; font-weight: 700; }
+.yy-r > span:first-child { font-weight: 800; text-transform: capitalize; color: var(--ink-2); }
+.yy-h { font-size: .74rem; font-weight: 800; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; padding-top: 0; }
+.yy-h > span { font-weight: 800 !important; color: var(--ink-3) !important; }
+.yy-r.now { background: var(--rose-soft); border-radius: 10px; border-bottom-color: transparent; }
+.yy-r.fut > span:nth-child(3) { color: var(--ink-3); font-style: italic; font-weight: 600; }
+.yy-p { text-align: right; font-weight: 800; font-size: .8rem; color: var(--ink-3); }
+.yy-p.up { color: var(--green); } .yy-p.down { color: var(--red); }
+.r-note { margin: 4px 0 0; font-size: .82rem; color: var(--ink-3); font-weight: 600; line-height: 1.4; }
+.hi { display: flex; flex-direction: column; gap: 6px; }
+.hi-r { display: grid; grid-template-columns: 84px 1fr 1fr; gap: 8px; align-items: center; }
+.hi-h { margin-bottom: 2px; } .hi-h .chip { justify-self: center; }
+.hi-m { font-weight: 700; font-size: .92rem; }
+.hi-r input { min-height: 46px; padding: 8px 10px; font-size: 1rem; text-align: right; }

@@ -436,7 +436,7 @@
   }
 
   /* ================= relatórios ================= */
-  let periodo = "mes", relAba = "geral", relMeses = 6;
+  let periodo = "mes", relAba = "geral", relMeses = 6, anoMarca = "todas";
   // Marca de uma venda: a que ficou gravada, a do produto, ou a do catálogo pelo nome
   const catMarca = {};
   (window.CATALOGO || []).forEach(x => { catMarca[norm(x.nome)] = x.marca; });
@@ -473,6 +473,92 @@
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" class="ax' + (i === n - 1 ? " now" : "") + '" text-anchor="middle">' + (n > 6 ? MESES[m.d.getMonth()].charAt(0).toUpperCase() : MESES[m.d.getMonth()]) + "</text>";
     });
     return svg + "</svg>";
+  }
+  // ===== Ano a ano: dados lançados à mão (ano anterior) + vendas do app =====
+  const histEntry = (ano) => Object.entries(S.vendas).find(([, v]) => v.tipo === "historico" && +v.ano === +ano) || null;
+  const histDoc = (ano) => { const e = histEntry(ano); return e ? e[1] : null; };
+  function vendasMes(ano, mes, marca) { // mes 0..11; usa o valor lançado à mão se houver, senão as vendas do app
+    const h = histDoc(ano), mm = pad(mes + 1), hm = h && h.meses && h.meses[mm];
+    const ks = marca === "todas" ? ["natura", "boticario"] : [marca];
+    if (hm && ks.some(k => hm[k] !== undefined && hm[k] !== null && hm[k] !== "")) return { v: ks.reduce((s, k) => s + (Number(hm[k]) || 0), 0), manual: true };
+    const f = [ano + "-" + mm + "-01", isoDate(new Date(ano, mes + 1, 0))];
+    return { v: vendasReais().filter(v => dentro(v.data, f) && (marca === "todas" ? true : marcaVenda(v) === marca)).reduce((s, v) => s + (Number(v.valor) || 0), 0), manual: false };
+  }
+  function vRelAnos() {
+    const hoje = new Date(), A = hoje.getFullYear(), P = A - 1, mAtual = hoje.getMonth();
+    const ant = [], atu = [];
+    for (let m = 0; m < 12; m++) { ant.push(vendasMes(P, m, anoMarca)); atu.push(vendasMes(A, m, anoMarca)); }
+    // projeção: quanto este ano está acima/abaixo do ano passado nos meses já fechados (ou até agora)
+    // só meses fechados em que os dois anos têm venda (mês sem dado no app não conta como zero)
+    let baseA = 0, baseP = 0, nBase = 0; for (let m = 0; m < mAtual; m++) if (atu[m].v > 0 && ant[m].v > 0) { baseA += atu[m].v; baseP += ant[m].v; nBase++; }
+    const fator = baseP > 0 && baseA > 0 ? baseA / baseP : 1;
+    const proj = ant.map((x, m) => m > mAtual ? x.v * fator : null);
+    // compara só os meses deste ano que têm venda anotada, com os mesmos meses do ano passado
+    const comDado = atu.map((x, m) => m <= mAtual && x.v > 0);
+    const somaAntAte = ant.reduce((s, x, m) => s + (comDado[m] ? x.v : 0), 0), somaAtuAte = atu.reduce((s, x, m) => s + (comDado[m] ? x.v : 0), 0);
+    const mesesTxt = (() => { const ms = comDado.map((c, m) => c ? m : -1).filter(m => m >= 0); return ms.length ? (ms.length === 1 ? MESES[ms[0]] : MESES[ms[0]] + " a " + MESES[ms[ms.length - 1]]) : "nenhum mês"; })();
+    const projAno = atu.slice(0, mAtual + 1).reduce((s, x) => s + x.v, 0) + proj.reduce((s, x) => s + (x || 0), 0);
+    const totAnt = ant.reduce((s, x) => s + x.v, 0);
+    const pct = (a, b) => b > 0 ? Math.round((a / b - 1) * 100) : null;
+    const pctTxt = (n) => n === null ? "" : (n >= 0 ? "+" : "−") + Math.abs(n) + "%";
+    let h = '<div class="pills" role="group">' + [["todas", "Tudo"], ["natura", "Natura"], ["boticario", "Boticário"]].map(([k, t]) => '<button class="pill" data-act="ano-marca" data-k="' + k + '" aria-pressed="' + (anoMarca === k) + '">' + t + "</button>").join("") + "</div>";
+    const temAnt = totAnt > 0;
+    if (!temAnt) h += '<div class="alt"><b>Coloque as vendas de ' + P + '</b><p>Lance quanto você vendeu em cada mês do ano passado. O app compara com ' + A + " e faz a projeção dos próximos meses.</p></div>";
+    h += '<button class="btn ' + (temAnt ? "btn-ghost" : "btn-primary") + ' btn-block" data-act="hist-ano" data-k="' + P + '">' + I.pencil + (temAnt ? "Editar as vendas de " + P : "Lançar as vendas de " + P) + "</button>";
+    const p1 = pct(somaAtuAte, somaAntAte);
+    h += '<div class="kpis"><div class="kpi v"><span class="lbl">' + A + " até agora</span><span class=\"val num\">" + brl(somaAtuAte) + '</span><span class="sub">' + mesesTxt + "</span></div>" +
+      '<div class="kpi g"><span class="lbl">' + P + ' nos mesmos meses</span><span class="val num">' + brl(somaAntAte) + '</span><span class="sub">' + (p1 === null ? "sem dados" : pctTxt(p1) + " este ano") + "</span></div>" +
+      '<div class="kpi r"><span class="lbl">' + P + ' inteiro</span><span class="val num">' + brl(totAnt) + "</span></div>" +
+      '<div class="kpi pos"><span class="lbl">Projeção ' + A + '</span><span class="val num">' + (temAnt ? brl(projAno) : "—") + '</span><span class="sub">' + (temAnt ? "se continuar no mesmo ritmo" : "precisa do ano passado") + "</span></div></div>";
+    // gráfico
+    const max = Math.max(1, ...ant.map(x => x.v), ...atu.map(x => x.v), ...proj.map(x => x || 0));
+    const nice = (() => { const q = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / q) * q; })();
+    const W = 340, H = 190, L = 44, B = 26, T = 10, cw = (W - L - 6) / 12, bw = Math.min(9, cw / 2.6);
+    const y = v => T + (H - T - B) * (1 - v / nice), hb = v => Math.max(v > 0 ? 2 : 0, (H - T - B) * v / nice);
+    const fmtK = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toLocaleString("pt-BR");
+    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Vendas de ' + P + " e " + A + ' mês a mês">';
+    [0, .5, 1].forEach(k => { const v = nice * k, yy = y(v).toFixed(1); svg += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + yy + '" y2="' + yy + '" class="grid"/><text x="' + (L - 6) + '" y="' + (+yy + 4) + '" class="ax" text-anchor="end">' + fmtK(v) + "</text>"; });
+    for (let m = 0; m < 12; m++) {
+      const cx = L + cw * m + cw / 2;
+      svg += '<rect x="' + (cx - bw - .5).toFixed(1) + '" y="' + (H - B - hb(ant[m].v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(ant[m].v).toFixed(1) + '" rx="2" class="b-ant"><title>' + P + " " + brl(ant[m].v) + "</title></rect>";
+      if (m <= mAtual) svg += '<rect x="' + (cx + .5).toFixed(1) + '" y="' + (H - B - hb(atu[m].v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(atu[m].v).toFixed(1) + '" rx="2" class="b-atu"><title>' + A + " " + brl(atu[m].v) + "</title></rect>";
+      else if (proj[m]) svg += '<rect x="' + (cx + 1).toFixed(1) + '" y="' + (H - B - hb(proj[m]) + .5).toFixed(1) + '" width="' + (bw - 1).toFixed(1) + '" height="' + Math.max(0, hb(proj[m]) - 1).toFixed(1) + '" rx="2" class="b-proj"><title>Projeção ' + brl(proj[m]) + "</title></rect>";
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" class="ax' + (m === mAtual ? " now" : "") + '" text-anchor="middle">' + MESES[m].charAt(0).toUpperCase() + "</text>";
+    }
+    svg += "</svg>";
+    h += '<div class="card-r"><div class="r-h"><b>' + P + " × " + A + '</b><span class="legend"><i class="lg-ant"></i>' + P + ' <i class="lg-atu"></i>' + A + ' <i class="lg-proj"></i>Projeção</span></div><div class="chart-wrap">' + svg + "</div></div>";
+    // tabela
+    h += '<div class="card-r"><div class="r-h"><b>Mês a mês</b><span>' + (anoMarca === "todas" ? "Natura + Boticário" : MARCAS[anoMarca]) + "</span></div>";
+    h += '<div class="yy"><div class="yy-r yy-h"><span>Mês</span><span>' + P + "</span><span>" + A + "</span><span></span></div>";
+    for (let m = 0; m < 12; m++) {
+      const fut = m > mAtual, d = fut || !atu[m].v || m === mAtual ? null : pct(atu[m].v, ant[m].v);
+      h += '<div class="yy-r' + (m === mAtual ? " now" : "") + (fut ? " fut" : "") + '"><span>' + MESES[m] + '</span><span class="num">' + (ant[m].v ? brl(ant[m].v) : "—") + '</span><span class="num">' + (fut ? (proj[m] ? "≈ " + brl(proj[m]) : "—") : (atu[m].v ? brl(atu[m].v) : "—")) + '</span><span class="yy-p ' + (d === null ? "" : d >= 0 ? "up" : "down") + '">' + (fut ? (proj[m] ? "proj." : "") : pctTxt(d)) + "</span></div>";
+    }
+    h += '</div><p class="r-note">' + (temAnt ? (nBase ? "A projeção usa o ano passado ajustado pelo ritmo de " + A + " (" + (fator >= 1 ? "+" : "−") + Math.abs(Math.round((fator - 1) * 100)) + "% nos " + nBase + (nBase === 1 ? " mês" : " meses") + " com dados nos dois anos)." : "Ainda não tem mês fechado com dados nos dois anos, então a projeção repete o ano passado.") + " É uma estimativa, não uma promessa." : "Lance as vendas do ano passado para ver a projeção.") + "</p></div>";
+    return h;
+  }
+  function fHistorico(ano) {
+    const h = histDoc(ano) || { tipo: "historico", ano, meses: {} };
+    const val = (mm, k) => { const x = h.meses[mm]; return x && x[k] !== undefined && x[k] !== "" ? moneyInput(x[k]) : ""; };
+    let rows = "";
+    for (let m = 0; m < 12; m++) { const mm = pad(m + 1), nm = MESES_LONGO[m];
+      rows += '<div class="hi-r"><span class="hi-m">' + nm.charAt(0).toUpperCase() + nm.slice(1) + '</span><input type="text" inputmode="decimal" data-mm="' + mm + '" data-k="natura" value="' + val(mm, "natura") + '" placeholder="R$ 0" aria-label="Natura em ' + nm + '"><input type="text" inputmode="decimal" data-mm="' + mm + '" data-k="boticario" value="' + val(mm, "boticario") + '" placeholder="R$ 0" aria-label="Boticário em ' + nm + '"></div>'; }
+    openSheet("Vendas de " + ano,
+      '<p style="color:var(--ink-2)">Coloque quanto você vendeu em cada mês. Pode deixar em branco o que não souber. Esses valores são usados só para comparar e projetar.</p>' +
+      '<div class="hi"><div class="hi-r hi-h"><span></span><span class="chip natura">Natura</span><span class="chip boticario">Boticário</span></div>' + rows + '</div><div class="summary" id="hi-sum"></div>' +
+      '<button class="btn btn-primary btn-block" id="hi-ok">' + I.check + "Salvar " + ano + "</button>",
+      sh => {
+        const ins = sh.querySelectorAll(".hi input");
+        const upd = () => { let n = 0, b = 0; ins.forEach(i => { const v = parseMoney(i.value); if (i.dataset.k === "natura") n += v; else b += v; });
+          $("#hi-sum", sh).innerHTML = '<div class="ln"><span>Natura no ano</span><b>' + brl(n) + '</b></div><div class="ln"><span>Boticário no ano</span><b>' + brl(b) + '</b></div><div class="ln"><span>Total</span><b>' + brl(n + b) + "</b></div>"; };
+        ins.forEach(i => i.oninput = upd); upd();
+        $("#hi-ok", sh).onclick = () => {
+          const meses = {};
+          ins.forEach(i => { if (i.value.trim() === "") return; (meses[i.dataset.mm] = meses[i.dataset.mm] || {})[i.dataset.k] = parseMoney(i.value); });
+          const e = histEntry(ano); put("vendas", e ? e[0] : uid(), { tipo: "historico", ano, meses });
+          closeSheet(); toast("Vendas de " + ano + " salvas");
+        };
+      });
   }
   function vRelMarcas() {
     const ms = porMarca(relMeses);
@@ -531,8 +617,9 @@
   function vRelatorios() {
     const f = faixa(periodo), n = numeros(f);
     let h = '<div class="wrap page-top"><div class="page-h"><button class="btn btn-ghost btn-icon" data-act="go" data-tab="inicio" aria-label="Voltar">' + I.back + '</button><h1 style="flex:1">Relatórios</h1><button class="btn btn-dark" data-act="novo-gasto">' + I.plus + "Gasto</button></div>";
-    h += '<div class="seg rel-seg" role="group">' + [["geral", "Resumo"], ["marcas", "Natura × Boticário"]].map(([k, t]) => '<button data-act="rel-aba" data-k="' + k + '" aria-pressed="' + (relAba === k) + '">' + t + "</button>").join("") + "</div>";
+    h += '<div class="seg rel-seg" role="group">' + [["geral", "Resumo"], ["marcas", "Por marca"], ["anos", "Ano a ano"]].map(([k, t]) => '<button data-act="rel-aba" data-k="' + k + '" aria-pressed="' + (relAba === k) + '">' + t + "</button>").join("") + "</div>";
     if (relAba === "marcas") return h + vRelMarcas() + "</div>";
+    if (relAba === "anos") return h + vRelAnos() + "</div>";
     h += '<div class="pills" role="group">' + [["mes", "Este mês"], ["passado", "Mês passado"], ["ano", "Este ano"], ["tudo", "Tudo"]].map(([k, t]) => '<button class="pill" data-act="periodo" data-k="' + k + '" aria-pressed="' + (periodo === k) + '">' + t + "</button>").join("") + "</div>";
     h += '<div class="kpis">' +
       '<div class="kpi g"><span class="lbl">Gastei nos pedidos</span><span class="val num">' + brl(n.gasto) + "</span></div>" +
@@ -1101,6 +1188,8 @@
       case "periodo": periodo = b.dataset.k; render(); break;
       case "rel-aba": relAba = b.dataset.k; render(); break;
       case "rel-meses": relMeses = +b.dataset.k; render(); break;
+      case "ano-marca": anoMarca = b.dataset.k; render(); break;
+      case "hist-ano": fHistorico(+b.dataset.k); break;
       case "novo-gasto": fGasto({}); break;
       case "editar-gasto": fGasto(Object.assign({ id }, S.vendas[id])); break;
       case "editar-ciclo": fCiclo(id); break;
