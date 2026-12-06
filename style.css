@@ -702,3 +702,27 @@ img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px 
 .check { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border-radius: 16px; padding: 14px; box-shadow: var(--shadow-sm); font-weight: 600; font-size: .92rem; line-height: 1.4; }
 .check[hidden] { display: none; }
 .check input { width: 22px; height: 22px; flex: none; accent-color: var(--rose); margin: 1px 0 0; }
+
+/* Relatório Natura × Boticário */
+.rel-seg { margin-bottom: 4px; }
+.chart .b-nat { fill: #e0782c; } .chart .b-bot { fill: #1f8a5b; }
+.lg-nat { background: #e0782c; } .lg-bot { background: #1f8a5b; }
+.kpis-2 { grid-template-columns: 1fr 1fr; }
+.kpi.nat { background: linear-gradient(150deg, #fff1e4, #fde2cb); }
+.kpi.nat .lbl { color: var(--natura); }
+.kpi.bot { background: linear-gradient(150deg, #e6f7ee, #cfeedd); }
+.kpi.bot .lbl { color: var(--boti); }
+.mm { gap: 10px; }
+.mm-ln { border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.mm-ln.natura { background: var(--natura-soft); }
+.mm-ln.boticario { background: var(--boti-soft); }
+.mm-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mm-top b { font-size: 1.1rem; font-weight: 800; }
+.mm-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .86rem; color: var(--ink-2); font-weight: 600; }
+.mm-sub svg { width: 16px; height: 16px; flex: none; }
+.mm-ln.natura .mm-sub svg { color: var(--natura); } .mm-ln.boticario .mm-sub svg { color: var(--boti); }
+.mm-sub b { color: var(--ink); }
+.mm-q { margin-left: auto; color: var(--ink-3); }
+.mm .chip.natura { background: #fff; } .mm .chip.boticario { background: #fff; }
+.mm-top-p { display: flex; gap: 6px; align-items: flex-start; width: 100%; }
+.mm-top-p svg { margin-top: 2px; }

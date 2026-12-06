@@ -436,7 +436,59 @@
   }
 
   /* ================= relatórios ================= */
-  let periodo = "mes";
+  let periodo = "mes", relAba = "geral", relMeses = 6;
+  // Marca de uma venda: a que ficou gravada, a do produto, ou a do catálogo pelo nome
+  const catMarca = {};
+  (window.CATALOGO || []).forEach(x => { catMarca[norm(x.nome)] = x.marca; });
+  const marcaVenda = (v) => marcaKey(v.marca || (S.produtos[v.produtoId] || {}).marca || catMarca[norm(v.produtoNome || "")] || "");
+  function porMarca(nMeses) {
+    const t = toDate(today()), out = [];
+    for (let i = 0; i < nMeses; i++) {
+      const d = new Date(t.getFullYear(), t.getMonth() - i, 1), f = [isoDate(d), isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+      const m = { d, natura: { v: 0, q: 0, prod: {} }, boticario: { v: 0, q: 0, prod: {} }, outra: { v: 0, q: 0, prod: {} } };
+      vendasReais().filter(v => dentro(v.data, f)).forEach(v => {
+        const k = marcaVenda(v), x = m[k], nm = v.produtoNome || "Produto", q = Number(v.qtd) || 0;
+        x.v += Number(v.valor) || 0; x.q += q;
+        x.prod[nm] = x.prod[nm] || { nome: nm, q: 0, v: 0 }; x.prod[nm].q += q; x.prod[nm].v += Number(v.valor) || 0;
+      });
+      ["natura", "boticario", "outra"].forEach(k => { m[k].top = Object.values(m[k].prod).sort((a, b) => b.q - a.q || b.v - a.v)[0] || null; });
+      out.push(m);
+    }
+    return out;
+  }
+  function graficoMarcas(ms) {
+    const meses = ms.slice().reverse(), n = meses.length;
+    const max = Math.max(1, ...meses.map(m => Math.max(m.natura.v, m.boticario.v)));
+    const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p) * p; })();
+    const W = 340, H = 190, L = 44, B = 26, T = 10, cw = (W - L - 6) / n, bw = Math.min(16, cw / 3);
+    const y = v => T + (H - T - B) * (1 - v / nice);
+    const fmtK = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toLocaleString("pt-BR");
+    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Vendas da Natura e do Boticário mês a mês">';
+    [0, .5, 1].forEach(k => { const v = nice * k, yy = y(v).toFixed(1); svg += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + yy + '" y2="' + yy + '" class="grid"/><text x="' + (L - 6) + '" y="' + (+yy + 4) + '" class="ax" text-anchor="end">' + fmtK(v) + "</text>"; });
+    svg += '<rect x="' + (L + cw * (n - 1) + 2).toFixed(1) + '" y="' + T + '" width="' + (cw - 4).toFixed(1) + '" height="' + (H - T - B + 4) + '" rx="10" class="now-bg"/>';
+    meses.forEach((m, i) => {
+      const cx = L + cw * i + cw / 2, hb = (v) => Math.max(v > 0 ? 2 : 0, (H - T - B) * v / nice);
+      svg += '<rect x="' + (cx - bw - 1).toFixed(1) + '" y="' + (H - B - hb(m.natura.v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(m.natura.v).toFixed(1) + '" rx="3" class="b-nat"><title>Natura ' + brl(m.natura.v) + "</title></rect>";
+      svg += '<rect x="' + (cx + 1).toFixed(1) + '" y="' + (H - B - hb(m.boticario.v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(m.boticario.v).toFixed(1) + '" rx="3" class="b-bot"><title>Boticário ' + brl(m.boticario.v) + "</title></rect>";
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" class="ax' + (i === n - 1 ? " now" : "") + '" text-anchor="middle">' + (n > 6 ? MESES[m.d.getMonth()].charAt(0).toUpperCase() : MESES[m.d.getMonth()]) + "</text>";
+    });
+    return svg + "</svg>";
+  }
+  function vRelMarcas() {
+    const ms = porMarca(relMeses);
+    const tot = k => ms.reduce((s, m) => s + m[k].v, 0);
+    let h = '<div class="pills" role="group">' + [[6, "Últimos 6 meses"], [12, "Últimos 12 meses"]].map(([k, t]) => '<button class="pill" data-act="rel-meses" data-k="' + k + '" aria-pressed="' + (relMeses === k) + '">' + t + "</button>").join("") + "</div>";
+    h += '<div class="kpis kpis-2"><div class="kpi nat"><span class="lbl">Natura</span><span class="val num">' + brl(tot("natura")) + '</span><span class="sub">em ' + relMeses + ' meses</span></div><div class="kpi bot"><span class="lbl">O Boticário</span><span class="val num">' + brl(tot("boticario")) + '</span><span class="sub">em ' + relMeses + " meses</span></div></div>";
+    h += '<div class="card-r"><div class="r-h"><b>Vendas por marca</b><span class="legend"><i class="lg-nat"></i>Natura <i class="lg-bot"></i>Boticário</span></div><div class="chart-wrap">' + graficoMarcas(ms) + "</div></div>";
+    h += '<div class="sec-h"><h2>Mês a mês</h2></div>';
+    const linha = (k, m) => { const x = m[k]; return '<div class="mm-ln ' + k + '"><div class="mm-top"><span class="chip ' + k + '">' + (k === "natura" ? "Natura" : "O Boticário") + '</span><b class="num">' + brl(x.v) + '</b></div><div class="mm-sub">' +
+      (x.top ? '<span class="mm-top-p">' + I.trophy + "<span>Mais vendido: <b>" + esc(x.top.nome) + "</b> · " + x.top.q + " unid.</span></span>" : "<span>Nenhuma venda</span>") + (x.q ? '<span class="mm-q num">' + x.q + " unid. no mês</span>" : "") + "</div></div>"; };
+    ms.forEach((m, i) => {
+      const nome = MESES_LONGO[m.d.getMonth()], tit = nome.charAt(0).toUpperCase() + nome.slice(1) + (m.d.getFullYear() !== new Date().getFullYear() ? " de " + m.d.getFullYear() : "") + (i === 0 ? " (este mês)" : "");
+      h += '<div class="card-r mm"><div class="r-h"><b>' + tit + '</b><span class="num">' + brl(m.natura.v + m.boticario.v + m.outra.v) + "</span></div>" + linha("natura", m) + linha("boticario", m) + "</div>";
+    });
+    return h;
+  }
   const vendasReais = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => !v.tipo);
   const gastos = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => v.tipo === "gasto");
   function faixa(p) {
@@ -479,6 +531,8 @@
   function vRelatorios() {
     const f = faixa(periodo), n = numeros(f);
     let h = '<div class="wrap page-top"><div class="page-h"><button class="btn btn-ghost btn-icon" data-act="go" data-tab="inicio" aria-label="Voltar">' + I.back + '</button><h1 style="flex:1">Relatórios</h1><button class="btn btn-dark" data-act="novo-gasto">' + I.plus + "Gasto</button></div>";
+    h += '<div class="seg rel-seg" role="group">' + [["geral", "Resumo"], ["marcas", "Natura × Boticário"]].map(([k, t]) => '<button data-act="rel-aba" data-k="' + k + '" aria-pressed="' + (relAba === k) + '">' + t + "</button>").join("") + "</div>";
+    if (relAba === "marcas") return h + vRelMarcas() + "</div>";
     h += '<div class="pills" role="group">' + [["mes", "Este mês"], ["passado", "Mês passado"], ["ano", "Este ano"], ["tudo", "Tudo"]].map(([k, t]) => '<button class="pill" data-act="periodo" data-k="' + k + '" aria-pressed="' + (periodo === k) + '">' + t + "</button>").join("") + "</div>";
     h += '<div class="kpis">' +
       '<div class="kpi g"><span class="lbl">Gastei nos pedidos</span><span class="val num">' + brl(n.gasto) + "</span></div>" +
@@ -682,7 +736,7 @@
             c.compras.push({ id: uid(), data: today(), descricao: (q > 1 ? q + "x " : "") + p.nome, valor, modo: vista ? "vista" : pg, parcelas: dividir(valor, vista ? 1 : M.n(), vista ? today() : M.venc(), vista) });
             put("clientes", cid, c);
           }
-          put("vendas", uid(), { data: today(), produtoId: pid, produtoNome: p.nome, qtd: q, valor, clienteId: cid || "", clienteNome: cnome });
+          put("vendas", uid(), { data: today(), produtoId: pid, produtoNome: p.nome, marca: p.marca || "", qtd: q, valor, clienteId: cid || "", clienteNome: cnome });
           closeSheet();
           toast(resto <= 0 ? "Venda anotada. Acabou o " + p.nome + "!" : resto <= minimo(p) ? "Venda anotada. Atenção: só resta " + resto + "!" : "Venda anotada. Restam " + resto + ".");
         };
@@ -1045,6 +1099,8 @@
       }, () => verCliente(id)); break;
       case "novo-ciclo": fCiclo(null, b.dataset.marca); break;
       case "periodo": periodo = b.dataset.k; render(); break;
+      case "rel-aba": relAba = b.dataset.k; render(); break;
+      case "rel-meses": relMeses = +b.dataset.k; render(); break;
       case "novo-gasto": fGasto({}); break;
       case "editar-gasto": fGasto(Object.assign({ id }, S.vendas[id])); break;
       case "editar-ciclo": fCiclo(id); break;
