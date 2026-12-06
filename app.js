@@ -261,6 +261,7 @@
       '<button class="q q2" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
       '<button class="q q3" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button>" +
       '<button class="q q4" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button></div>";
+    h += '<button class="foto-cta" data-act="ler-foto"><span class="i">' + I.camera + '</span><span class="tx"><b>Preencher por foto</b><span>Tire foto do pedido, da nota ou da ficha e o app preenche</span></span><span class="att-go">' + I.chev + "</span></button>";
 
     const aniv = aniversariantes(7);
     if (aniv.length) {
@@ -719,6 +720,137 @@
     });
   }
 
+  /* ===== Ler foto (OCR grátis, roda no próprio celular com Tesseract.js) ===== */
+  const OCR = { lib: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", worker: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+    core: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1", lang: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/por@1.0.0/4.0.0_best_int" };
+  let ocrLoad = null;
+  const carregarOCR = () => ocrLoad || (ocrLoad = new Promise((ok, bad) => {
+    if (window.Tesseract) return ok(window.Tesseract);
+    const sc = document.createElement("script"); sc.src = OCR.lib; sc.onload = () => ok(window.Tesseract); sc.onerror = () => { ocrLoad = null; bad(new Error("sem internet")); }; document.head.appendChild(sc);
+  }));
+  async function lerTexto(file, onProg) {
+    const T = await carregarOCR();
+    const img = await redimensionar(file, 1800);
+    const w = await T.createWorker("por", 1, { workerPath: OCR.worker, corePath: OCR.core, langPath: OCR.lang, logger: m => { if (m.status === "recognizing text") onProg(Math.round(m.progress * 100)); else onProg(-1, m.status); } });
+    try { const r = await w.recognize(img); return r.data.text || ""; } finally { w.terminate(); }
+  }
+  const RE_DIN = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/g;
+  const dinheiros = (l) => (l.match(RE_DIN) || []).map(x => parseMoney(x));
+  function acharProdutos(texto) {
+    const cat = (window.CATALOGO || []).map(x => ({ nome: x.nome, marca: x.marca, tk: norm(x.nome).split(/[^a-z0-9]+/).filter(t => t.length >= 3) }));
+    produtos().forEach(p => cat.push({ nome: p.nome, marca: p.marca, tk: norm(p.nome).split(/[^a-z0-9]+/).filter(t => t.length >= 3), meu: true }));
+    const out = [];
+    texto.split(/\n+/).map(l => l.trim()).filter(l => l.replace(/[^a-zA-ZÀ-ú]/g, "").length >= 4).forEach(l => {
+      const ln = norm(l), tks = new Set(ln.split(/[^a-z0-9]+/).filter(t => t.length >= 3));
+      let best = null, bs = 0;
+      cat.forEach(c => { if (!c.tk.length) return; const hit = c.tk.filter(t => tks.has(t)).length; const sc = hit / Math.min(c.tk.length, 5) + (c.meu ? .05 : 0); if (hit >= 2 && sc > bs) { bs = sc; best = c; } });
+      const din = dinheiros(l);
+      let q = 1; const mq = ln.match(/(?:^|\s)(\d{1,2})\s*(?:x|un|und|unid|unidades?)\b/) || ln.match(/\bq(?:td|tde)?\.?\s*:?\s*(\d{1,2})\b/) || ln.match(/^(\d{1,2})\s+[a-z]/);
+      if (mq) q = Math.max(1, parseInt(mq[1], 10));
+      if (best && bs >= .5) out.push({ ok: true, nome: best.nome, marca: best.marca, qtd: q, preco: din.length >= 2 ? din[0] : din.length ? Math.round(din[0] / q * 100) / 100 : 0, linha: l });
+      else if (din.length && /[a-z]{4,}/.test(ln) && !/total|subtotal|desconto|frete|troco|pagamento|cart[aã]o|pix/.test(ln)) out.push({ ok: false, nome: l.replace(RE_DIN, "").replace(/R\$/g, "").replace(/\s\d{0,2}[l1]?\s*(?:un|und|unid)\b\.?/gi, " ").replace(/\s{2,}/g, " ").trim(), marca: "", qtd: q, preco: din.length >= 2 ? din[0] : Math.round(din[0] / q * 100) / 100, linha: l });
+    });
+    // junta repetidos
+    const m = {}; out.forEach(x => { const k = norm(x.nome); if (m[k]) m[k].qtd += x.qtd; else m[k] = x; });
+    return Object.values(m);
+  }
+  const marcaNoTexto = (t) => { const n = norm(t); return /botic/.test(n) ? "boticario" : /natura/.test(n) ? "natura" : ""; };
+  function dadosCliente(texto) {
+    const linhas = texto.split(/\n+/).map(l => l.trim()).filter(Boolean), n = norm(texto);
+    const tel = (texto.match(/\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}/) || [""])[0];
+    let nome = ""; const ln = linhas.find(l => /^\s*nome\s*:?/i.test(l)); if (ln) nome = ln.replace(/^\s*nome\s*:?\s*/i, "");
+    if (!nome) nome = (linhas.find(l => /^[A-Za-zÀ-ú][A-Za-zÀ-ú .']{3,}$/.test(l) && l.split(" ").length <= 5) || "");
+    const an = n.match(/(?:aniv|nasc)[a-z]*\.?\s*:?\s*(\d{1,2})[\/.-](\d{1,2})/);
+    const cod = (n.match(/(?:n[ºo°]?|cod(?:igo)?|cadastro)\s*\.?\s*:?\s*(\d{1,5})\b/) || [])[1] || "";
+    const din = dinheiros(texto);
+    return { nome: nome.trim(), tel, aniv: an ? [pad(+an[1]), pad(+an[2])] : null, cod, valor: din.length ? Math.max(...din) : 0 };
+  }
+  function dadosGasto(texto) {
+    const linhas = texto.split(/\n+/); let total = 0;
+    linhas.forEach(l => { if (/total/i.test(l) && !/sub/i.test(l)) { const d = dinheiros(l); if (d.length) total = d[d.length - 1]; } });
+    if (!total) { const d = dinheiros(texto); if (d.length) total = Math.max(...d); }
+    const dm = texto.match(/(\d{2})[\/.-](\d{2})[\/.-](\d{2,4})/); let data = "";
+    if (dm) { const a = dm[3].length === 2 ? "20" + dm[3] : dm[3]; data = a + "-" + dm[2] + "-" + dm[1]; if (isNaN(toDate(data))) data = ""; }
+    const ciclo = (norm(texto).match(/ciclo\s*(\d{1,2})/) || [])[1];
+    const marca = marcaNoTexto(texto) || "natura";
+    return { valor: total, marca, data: data && data <= today() ? data : today(), descricao: "Pedido " + MARCAS[marca] + (ciclo ? " ciclo " + ciclo : "") };
+  }
+  function fLerFoto(tipoIni) {
+    let tipo = tipoIni || "estoque";
+    const tipos = [["estoque", "Produtos para o estoque", "Pedido, nota ou caixa"], ["cliente", "Cadastro de cliente", "Ficha ou anotação"], ["gasto", "Gasto de pedido", "Nota ou boleto do pedido"]];
+    openSheet("Preencher por foto",
+      '<p style="color:var(--ink-2)">O app lê o texto da foto e preenche para você conferir antes de salvar. Funciona melhor com letra impressa ou print da tela; letra de mão pode sair com erros.</p>' +
+      '<div class="field">O que tem na foto?<div class="foto-tipos">' + tipos.map(([k, t, d]) => '<button type="button" class="foto-tipo" data-t="' + k + '" aria-pressed="' + (k === tipo) + '"><b>' + t + "</b><span>" + d + "</span></button>").join("") + "</div></div>" +
+      '<div class="row"><label class="btn btn-primary" for="lf-cam">' + I.camera + 'Tirar foto</label><label class="btn btn-ghost" for="lf-gal">' + I.image + "Da galeria</label></div>" +
+      '<input type="file" id="lf-cam" accept="image/*" capture="environment" hidden><input type="file" id="lf-gal" accept="image/*" hidden>' +
+      '<div id="lf-st" class="lf-st" hidden></div><div id="lf-res"></div>',
+      sh => {
+        sh.querySelectorAll(".foto-tipo").forEach(b => b.onclick = () => { tipo = b.dataset.t; sh.querySelectorAll(".foto-tipo").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+        const st = $("#lf-st", sh), res = $("#lf-res", sh);
+        const ir = async (f) => {
+          if (!f) return; res.innerHTML = ""; st.hidden = false;
+          const prev = URL.createObjectURL(f);
+          st.innerHTML = '<img src="' + prev + '" alt=""><div><b id="lf-msg">Preparando a leitura…</b><div class="lf-bar"><i id="lf-bar"></i></div><span>Na primeira vez demora um pouco mais (baixa o leitor).</span></div>';
+          try {
+            const txt = await lerTexto(f, (pc) => { if (pc >= 0) { $("#lf-msg", sh).textContent = "Lendo a foto… " + pc + "%"; $("#lf-bar", sh).style.width = pc + "%"; } });
+            st.hidden = true; mostrar(txt); setTimeout(() => res.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+          } catch (e) { st.innerHTML = '<div><b>Não deu para ler a foto.</b><span>' + (/internet/.test(e.message) ? "Precisa de internet na primeira vez." : "Tente outra foto, com mais luz e o papel reto.") + "</span></div>"; }
+        };
+        $("#lf-cam", sh).onchange = e => ir(e.target.files[0]); $("#lf-gal", sh).onchange = e => ir(e.target.files[0]);
+        function mostrar(txt) {
+          const limpo = txt.trim();
+          let h = '<details class="lf-txt"><summary>Ver o texto que o app leu</summary><textarea id="lf-texto" rows="6">' + esc(limpo) + "</textarea></details>";
+          if (!limpo) { res.innerHTML = '<div class="alt"><b>Não encontrei texto nessa foto.</b><p>Tente de novo com mais luz, o papel reto e a câmera mais perto.</p></div>'; return; }
+          if (tipo === "estoque") {
+            const ps = acharProdutos(limpo);
+            if (!ps.length) h = '<div class="alt"><b>Não reconheci produtos.</b><p>Confira o texto abaixo. Se estiver certo, cadastre os produtos pelo Estoque.</p></div>' + h;
+            else h = '<p class="lf-h"><b>' + ps.length + (ps.length === 1 ? " produto encontrado" : " produtos encontrados") + "</b>. Confira, corrija e desmarque o que não for.</p>" +
+              '<div class="lf-list">' + ps.map((x, i) => '<div class="lf-it' + (x.ok ? "" : " incerto") + '" data-i="' + i + '"><label class="lf-ck"><input type="checkbox"' + (x.ok ? " checked" : "") + '></label><div class="lf-f"><input type="text" class="lf-nome" value="' + esc(x.nome) + '" aria-label="Nome do produto">' +
+                '<div class="row"><label class="field">Qtd<input type="number" inputmode="numeric" min="1" class="lf-q" value="' + x.qtd + '"></label><label class="field">Preço<input type="text" inputmode="decimal" class="lf-p" value="' + (x.preco ? moneyInput(x.preco) : "") + '" placeholder="R$ 0,00"></label>' +
+                '<label class="field">Marca' + marcaSel("lf-m" + i, x.marca || marcaNoTexto(limpo) || "natura") + "</label></div>" + (x.ok ? "" : '<span class="lf-warn">Não achei no catálogo, confira o nome</span>') + "</div></div>").join("") + "</div>" +
+              '<button class="btn btn-primary btn-block" id="lf-ok">' + I.check + "Colocar no estoque</button>" + h;
+            res.innerHTML = h;
+            const ok = $("#lf-ok", sh); if (!ok) return;
+            ok.onclick = () => {
+              let n = 0, u = 0;
+              sh.querySelectorAll(".lf-it").forEach(it => {
+                if (!$("input[type=checkbox]", it).checked) return;
+                const nome = $(".lf-nome", it).value.trim(); if (!nome) return;
+                const q = Math.max(1, parseInt($(".lf-q", it).value, 10) || 1), preco = parseMoney($(".lf-p", it).value), marca = $("select", it).value;
+                const ex = produtos().find(p => norm(p.nome) === norm(nome));
+                if (ex) { const pp = Object.assign({}, S.produtos[ex.id], { qtd: (Number(ex.qtd) || 0) + q }); if (!pp.preco && preco) pp.preco = preco; put("produtos", ex.id, pp); }
+                else put("produtos", uid(), { nome, marca, qtd: q, preco, minimo: 1, foto: "", criadoEm: today() });
+                n++; u += q;
+              });
+              if (!n) return toast("Marque pelo menos um produto");
+              closeSheet(); toast(u + (u === 1 ? " unidade entrou" : " unidades entraram") + " no estoque");
+              if (tab !== "estoque") { tab = "estoque"; writeJSON("estoque-jacque:tab", tab); render(); }
+            };
+            return;
+          }
+          if (tipo === "cliente") {
+            const d = dadosCliente(limpo);
+            res.innerHTML = '<p class="lf-h">Achei estes dados. Toque em continuar para conferir no cadastro.</p><div class="summary">' +
+              [["Nome", d.nome || "—"], ["Telefone", d.tel || "—"], ["Nº cadastro", d.cod || "—"], ["Aniversário", d.aniv ? d.aniv[0] + "/" + d.aniv[1] : "—"], ["Valor em aberto", d.valor ? brl(d.valor) : "—"]].map(([a, b]) => '<div class="ln"><span>' + a + "</span><b>" + esc(b) + "</b></div>").join("") +
+              '</div><button class="btn btn-primary btn-block" id="lf-ok">' + I.check + "Continuar no cadastro</button>" + h;
+            $("#lf-ok", sh).onclick = () => {
+              fCliente(null); const s2 = $(".sheet");
+              if (d.nome) $("#fc-nome", s2).value = d.nome;
+              if (d.tel) $("#fc-tel", s2).value = d.tel;
+              if (d.cod && !Object.values(S.clientes).some(x => String(x.codigo) === d.cod)) $("#fc-cod", s2).value = d.cod;
+              if (d.aniv) { $("#fc-ad", s2).value = d.aniv[0]; $("#fc-am", s2).value = d.aniv[1]; }
+              if (d.valor && $("#fc-aberto", s2)) { $("#fc-aberto", s2).value = moneyInput(d.valor); $("#fc-aberto", s2).dispatchEvent(new Event("input")); }
+            };
+            return;
+          }
+          const g = dadosGasto(limpo);
+          res.innerHTML = '<p class="lf-h">Achei estes dados. Toque em continuar para conferir e salvar.</p><div class="summary">' +
+            [["Valor", g.valor ? brl(g.valor) : "—"], ["Marca", MARCAS[g.marca]], ["Data", fmtDate(g.data)], ["Descrição", g.descricao]].map(([a, b]) => '<div class="ln"><span>' + a + "</span><b>" + esc(b) + "</b></div>").join("") +
+            '</div><button class="btn btn-primary btn-block" id="lf-ok">' + I.check + "Continuar no gasto</button>" + h;
+          $("#lf-ok", sh).onclick = () => fGasto(g);
+        }
+      });
+  }
   function fProduto(id, preNome) {
     const p = id ? S.produtos[id] : null;
     let foto = p && p.foto ? p.foto : "";
@@ -1084,6 +1216,7 @@
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="relatorios">' + I.chart + "Relatórios</button>" +
+      '<button class="btn btn-ghost btn-block" data-act="ler-foto">' + I.camera + "Preencher por foto</button>" +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
@@ -1150,6 +1283,7 @@
     switch (a) {
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
+      case "ler-foto": fLerFoto(); break;
       case "novo-boleto": fBoleto(null); break;
       case "ver-boleto": fBoleto(id); break;
       case "pagar-boleto": fPagarBoleto(id); break;
