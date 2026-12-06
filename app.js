@@ -49,6 +49,8 @@
     box: '<svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
     alert: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
     cash: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    boleto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 9v6M10 9v6M13 9v6M17 9v6"/></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
     checkCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
@@ -175,10 +177,14 @@
     const t = today(); const l = ciclos().filter(c => c.marca === m);
     return l.find(c => c.inicio <= t && c.fim >= t) || l.find(c => c.inicio > t) || null;
   }
+  // Boletos que ela paga: ficam na coleção vendas com tipo "boleto"
+  const boletos = () => Object.entries(S.vendas).filter(([, v]) => v.tipo === "boleto").map(([id, v]) => Object.assign({ id }, v)).sort((a, b) => String(a.vence).localeCompare(String(b.vence)));
+  const parcTxt = (b) => b.total > 1 ? (b.parcela || 1) + "/" + b.total : "";
   function avisos() {
     const a = [];
     ciclos().forEach(c => { const d = daysUntil(c.fim); if (d >= 0 && d <= 5 && !c.pedidoFeito) a.push({ k: "ciclo", sev: d <= 1 ? 0 : 1, d, c }); });
     clientes().forEach(c => abertas(c).forEach(x => { const d = daysUntil(x.parcela.vence); if (d <= 5) a.push({ k: "parc", sev: d < 0 ? 0 : 1, d, x }); }));
+    boletos().forEach(b => { if (b.pago) return; const d = daysUntil(b.vence); if (d <= 3) a.push({ k: "boleto", sev: d <= 0 ? 0 : 1, d, b }); });
     produtos().forEach(p => { if (isLow(p)) a.push({ k: "prod", sev: (Number(p.qtd) || 0) <= 0 ? 0 : 2, d: 0, p }); });
     return a.sort((x, y) => x.sev - y.sev || x.d - y.d);
   }
@@ -186,7 +192,7 @@
   /* ================= UI state ================= */
   let tab = readJSON("estoque-jacque:tab", "inicio");
   let filtro = "todas", busca = "";
-  let calOff = 0, calDia = 0;
+  let calOff = 0, calDia = 0, bolFiltro = "abertos";
 
   document.getElementById("tabs").addEventListener("click", e => {
     const b = e.target.closest("button[data-tab]"); if (!b) return;
@@ -204,7 +210,7 @@
     });
     const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
     const app = $("#app"); if (app.dataset.tab !== tab) { app.dataset.tab = tab; app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); clearTimeout(render._t); render._t = setTimeout(() => app.classList.remove("enter"), 700); }
-    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "relatorios" ? vRelatorios() : vInicio(av);
+    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "boletos" ? vBoletos() : tab === "relatorios" ? vRelatorios() : vInicio(av);
     if (fid) { const el = document.getElementById(fid); if (el && el.closest("#app")) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
   }
 
@@ -267,10 +273,11 @@
     h += calendarioAniv();
     h += '<div class="sec-h"><h2>Precisa de atenção</h2>' + (av.length ? '<span class="count">' + av.length + "</span>" : "") + "</div>";
     h += '<div class="att">';
-    if (!av.length) h += '<div class="all-good"><span class="att-ico green">' + I.checkCircle + '</span><div class="att-txt"><b>Tudo em dia!</b><span>Nada acabando, nenhuma parcela vencendo e nenhum ciclo fechando.</span></div></div>';
+    if (!av.length) h += '<div class="all-good"><span class="att-ico green">' + I.checkCircle + '</span><div class="att-txt"><b>Tudo em dia!</b><span>Nada acabando, nenhuma parcela ou boleto vencendo e nenhum ciclo fechando.</span></div></div>';
     av.slice(0, 12).forEach(a => {
       if (a.k === "ciclo") h += '<button class="att-item" data-act="go" data-tab="ciclos"><span class="att-ico ' + (a.sev ? "amber" : "red") + '">' + I.clock + '</span><span class="att-txt"><b>Ciclo ' + esc(MARCAS[a.c.marca] || "") + " fecha " + quando(a.d) + "</b><span>Faça o pedido até " + fmtNice(a.c.fim) + " para manter o desconto</span></span><span class=\"att-go\">" + I.chev + "</span></button>";
       if (a.k === "parc") h += '<button class="att-item" data-act="ver-cliente" data-id="' + esc(a.x.cliente.id) + '"><span class="att-ico ' + (a.sev ? "amber" : "red") + '">' + I.cash + '</span><span class="att-txt"><b>' + esc(a.x.cliente.nome) + " · " + brl(a.x.parcela.valor) + "</b><span>" + (a.d < 0 ? "Atrasada, venceu " : "Vence ") + quando(a.d) + " (" + fmtNice(a.x.parcela.vence) + ")</span></span><span class=\"att-go\">" + I.chev + "</span></button>";
+      if (a.k === "boleto") h += '<button class="att-item" data-act="ver-boleto" data-id="' + esc(a.b.id) + '"><span class="att-ico ' + (a.sev ? "amber" : "red") + '">' + I.boleto + '</span><span class="att-txt"><b>Boleto ' + esc(a.b.descricao || "") + (parcTxt(a.b) ? " " + parcTxt(a.b) : "") + " · " + brl(a.b.valor) + "</b><span>" + (a.d < 0 ? "Atrasado, venceu " + quando(a.d) : "Vence " + quando(a.d)) + " (" + fmtNice(a.b.vence) + ")</span></span><span class=\"att-go\">" + I.chev + "</span></button>";
       if (a.k === "prod") { const q = Number(a.p.qtd) || 0; h += '<button class="att-item" data-act="editar-produto" data-id="' + esc(a.p.id) + '"><span class="att-ico ' + (q <= 0 ? "red" : "amber") + '">' + I.alert + '</span><span class="att-txt"><b>' + esc(a.p.nome) + "</b><span>" + (q <= 0 ? "Acabou" : q === 1 ? "Só resta 1 unidade" : "Restam " + q + " unidades") + " · " + esc(MARCAS[marcaKey(a.p.marca)]) + "</span></span><span class=\"att-go\">" + I.chev + "</span></button>"; }
     });
     h += "</div>";
@@ -340,6 +347,67 @@
     return h;
   }
 
+  function vBoletos() {
+    const all = boletos(), t = today();
+    let h = '<div class="wrap page-top"><div class="page-h"><h1>Boletos</h1><button class="btn btn-dark" data-act="novo-boleto">' + I.plus + "Boleto</button></div>";
+    if (!all.length) return h + empty(I.boleto, "Nenhum boleto ainda", "Anote os boletos que você tem para pagar, com vencimento, valor e parcela. O app avisa antes de vencer.", "novo-boleto", "Anotar boleto") + "</div>";
+    const abertos = all.filter(b => !b.pago), pagos = all.filter(b => b.pago).sort((a, b) => String(b.pagoEm).localeCompare(String(a.pagoEm)));
+    const fimMes = isoDate(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0));
+    const doMes = abertos.filter(b => b.vence <= fimMes), atrasados = abertos.filter(b => b.vence < t);
+    h += '<div class="total-card"><div><div class="lbl">A pagar até o fim do mês</div><div class="v num">' + brl(doMes.reduce((s, b) => s + (Number(b.valor) || 0), 0)) + '</div></div><div style="text-align:right"><div class="lbl">' + (atrasados.length ? "Atrasados" : "Em aberto") + '</div><div class="v num" style="font-size:1.3rem">' + (atrasados.length || abertos.length) + "</div></div></div>";
+    h += '<div class="pills" role="group">' + [["abertos", "A pagar · " + abertos.length], ["pagos", "Pagos · " + pagos.length]].map(([k, tt]) => '<button class="pill" data-act="bol-filtro" data-k="' + k + '" aria-pressed="' + (bolFiltro === k) + '">' + tt + "</button>").join("") + "</div>";
+    const l = bolFiltro === "pagos" ? pagos : abertos;
+    if (!l.length) h += '<div class="empty"><p>' + (bolFiltro === "pagos" ? "Nenhum boleto pago ainda." : "Nenhum boleto para pagar. Tudo em dia!") + "</p></div>";
+    h += '<div class="list">' + l.map(b => {
+      const d = daysUntil(b.vence), dt = toDate(b.vence);
+      const chip = b.pago ? '<span class="chip green">Pago ' + fmtNice(b.pagoEm) + "</span>" : '<span class="chip ' + (d < 0 ? "red" : d <= 3 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasado" : d === 0 ? "Vence hoje" : "Vence " + quando(d)) + "</span>";
+      return '<div class="bol' + (b.pago ? " pago" : d < 0 ? " atr" : d <= 3 ? " perto" : "") + '"><button class="bol-main" data-act="ver-boleto" data-id="' + esc(b.id) + '"><span class="bol-dt"><b class="num">' + dt.getDate() + "</b><span>" + MESES[dt.getMonth()] + '</span></span><span class="bol-tx"><b>' + esc(b.descricao || "Boleto") + "</b><span class=\"tags\">" + (parcTxt(b) ? '<span class="chip plum num">Parcela ' + parcTxt(b) + "</span>" : "") + chip + '</span></span><span class="bol-v num">' + brl(b.valor) + "</span></button>" +
+        (b.pago ? "" : '<div class="row bol-acts">' + (b.codigo ? '<button class="btn btn-ghost" data-act="copiar-boleto" data-id="' + esc(b.id) + '">' + I.copy + "Copiar código</button>" : "") + '<button class="btn btn-green" data-act="pagar-boleto" data-id="' + esc(b.id) + '">' + I.check + "Paguei</button></div>") + "</div>";
+    }).join("") + "</div></div>";
+    return h;
+  }
+  function fBoleto(id) {
+    const b = id ? S.vendas[id] : null;
+    const ult = !b ? boletos().slice(-1)[0] : null;
+    openSheet(b ? "Editar boleto" : "Novo boleto",
+      '<label class="field">O que é<input type="text" id="fb-desc" value="' + esc(b ? b.descricao : "") + '" placeholder="Ex: Pedido Natura ciclo 17"></label>' +
+      '<div class="row"><label class="field">Valor<input type="text" inputmode="decimal" id="fb-valor" value="' + (b ? moneyInput(b.valor) : "") + '" placeholder="R$ 0,00"></label><label class="field">Vencimento<input type="date" id="fb-venc" value="' + (b ? b.vence : addDays(today(), 7)) + '"></label></div>' +
+      '<div class="field">Parcela<span class="hint">Ex: 1 de 5, 3 de 5. Se for um boleto só, deixe 1 de 1.</span><div class="row parc-nr"><input type="number" inputmode="numeric" min="1" id="fb-p" value="' + (b ? b.parcela || 1 : 1) + '" aria-label="Número da parcela"><span>de</span><input type="number" inputmode="numeric" min="1" id="fb-t" value="' + (b ? b.total || 1 : 1) + '" aria-label="Total de parcelas"></div></div>' +
+      (!b ? '<label class="check" id="fb-serie-w" hidden><input type="checkbox" id="fb-serie" checked><span id="fb-serie-t"></span></label>' : "") +
+      '<label class="field">Código de barras<span class="hint">Opcional. Cole a linha digitável para copiar na hora de pagar.</span><input type="text" inputmode="numeric" id="fb-cod" value="' + esc(b ? b.codigo || "" : "") + '" placeholder="00190.00009 01234.567890 ..."></label>' +
+      '<p class="err" id="fb-err" hidden></p><button class="btn btn-primary btn-block" id="fb-ok">' + I.check + "Salvar boleto</button>" +
+      (b && b.pago ? '<button class="btn btn-ghost btn-block" id="fb-despagar">Não paguei ainda (desmarcar)</button>' : "") +
+      (b ? '<div id="fb-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar boleto</button></div>" : ""),
+      sh => {
+        const num = (sel) => Math.max(1, parseInt($(sel, sh).value, 10) || 1);
+        const upd = () => { const w = $("#fb-serie-w", sh); if (!w) return; const p = num("#fb-p"), tt = num("#fb-t"), falta = tt - p;
+          w.hidden = falta < 1; $("#fb-serie-t", sh).textContent = "Anotar também as próximas " + (falta === 1 ? "parcela" : falta + " parcelas") + " (" + (p + 1) + "/" + tt + (falta > 1 ? " a " + tt + "/" + tt : "") + "), com o mesmo valor, vencendo uma por mês"; };
+        $("#fb-p", sh).oninput = upd; $("#fb-t", sh).oninput = upd; upd();
+        if (!b) $("#fb-desc", sh).focus();
+        $("#fb-ok", sh).onclick = () => {
+          const valor = parseMoney($("#fb-valor", sh).value), venc = $("#fb-venc", sh).value, p = num("#fb-p"), tt = Math.max(num("#fb-t"), p);
+          if (!valor) return showErr(sh, "#fb-err", "Coloque o valor do boleto.");
+          if (!venc) return showErr(sh, "#fb-err", "Coloque a data de vencimento.");
+          const base = { tipo: "boleto", descricao: $("#fb-desc", sh).value.trim() || "Boleto", valor, vence: venc, parcela: p, total: tt, codigo: $("#fb-cod", sh).value.trim() };
+          if (b) { put("vendas", id, Object.assign({}, b, base)); closeSheet(); toast("Boleto salvo"); return; }
+          const grupo = uid();
+          put("vendas", uid(), Object.assign({ grupo, pago: false, pagoEm: "", criadoEm: today() }, base));
+          let n = 1;
+          if ($("#fb-serie", sh) && $("#fb-serie", sh).checked && tt > p) for (let k = p + 1; k <= tt; k++, n++) put("vendas", uid(), Object.assign({ grupo, pago: false, pagoEm: "", criadoEm: today() }, base, { parcela: k, vence: addMonths(venc, k - p), codigo: "" }));
+          bolFiltro = "abertos"; closeSheet(); toast(n > 1 ? n + " boletos anotados" : "Boleto anotado");
+          if (tab !== "boletos") { tab = "boletos"; writeJSON("estoque-jacque:tab", tab); render(); }
+        };
+        if (b && b.pago) $("#fb-despagar", sh).onclick = () => { put("vendas", id, Object.assign({}, b, { pago: false, pagoEm: "" })); closeSheet(); toast("Boleto voltou para A pagar"); };
+        if (b) $("#fb-del button", sh).onclick = () => askConfirm($("#fb-del", sh), "Apagar este boleto?", "Apagar", () => { del("vendas", id); closeSheet(); toast("Boleto apagado"); });
+      });
+  }
+  function fPagarBoleto(id) {
+    const b = S.vendas[id]; if (!b) return;
+    openSheet("Paguei o boleto",
+      '<p style="color:var(--ink-2)">' + esc(b.descricao || "Boleto") + (parcTxt(b) ? " · parcela " + parcTxt(b) : "") + ' · <b class="num">' + brl(b.valor) + "</b></p>" + dataHTML("pb-data", "Dia em que você pagou") +
+      '<button class="btn btn-green btn-block" id="pb-ok">' + I.check + "Confirmar</button>",
+      sh => { dataMount(sh, "pb-data"); $("#pb-ok", sh).onclick = () => { put("vendas", id, Object.assign({}, b, { pago: true, pagoEm: $("#pb-data", sh).value || today() })); closeSheet(); toast("Boleto pago!"); }; });
+  }
   function vCiclos() {
     let h = '<div class="wrap page-top"><div class="page-h"><h1>Ciclos</h1><button class="btn btn-dark" data-act="novo-ciclo">' + I.plus + "Ciclo</button></div>";
     h += '<p style="color:var(--ink-2)">Coloque as datas de cada ciclo. O app avisa 5 dias antes de fechar, até você marcar que já fez o pedido.</p>';
@@ -369,7 +437,7 @@
 
   /* ================= relatórios ================= */
   let periodo = "mes";
-  const vendasReais = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => v.tipo !== "gasto");
+  const vendasReais = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => !v.tipo);
   const gastos = () => list("vendas", (a, b) => String(b.data).localeCompare(String(a.data))).filter(v => v.tipo === "gasto");
   function faixa(p) {
     const t = toDate(today()), y = t.getFullYear(), m = t.getMonth();
@@ -941,6 +1009,12 @@
     switch (a) {
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
+      case "novo-boleto": fBoleto(null); break;
+      case "ver-boleto": fBoleto(id); break;
+      case "pagar-boleto": fPagarBoleto(id); break;
+      case "bol-filtro": bolFiltro = b.dataset.k; render(); break;
+      case "copiar-boleto": { const v = S.vendas[id]; const ok = () => toast("Código copiado. Cole no app do banco.");
+        if (navigator.clipboard && v) navigator.clipboard.writeText(v.codigo.replace(/\s/g, "")).then(ok, () => toast("Não deu para copiar")); break; }
       case "cal-mes": calOff += +b.dataset.k; calDia = 0; render(); break;
       case "cal-dia": calDia = +b.dataset.d === calDia ? 0 : +b.dataset.d; render(); break;
       case "instalar": instalar(); break;
