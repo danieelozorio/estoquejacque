@@ -539,32 +539,32 @@
       '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="1" id="fv-qtd" value="1"></label><label class="field">Valor total<input type="text" inputmode="decimal" id="fv-valor" placeholder="R$ 0,00"></label></div>' +
       '<label class="field">Para quem?<select id="fv-cli"><option value="">Venda avulsa (sem anotar cliente)</option>' + clientes().map(c => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join("") + '<option value="__nova">+ Cliente nova</option></select></label>' +
       '<label class="field" id="fv-nova-w" hidden>Nome da cliente<input type="text" id="fv-nova" placeholder="Ex: Maria da padaria"></label>' +
-      '<div id="fv-pg" hidden style="display:flex;flex-direction:column;gap:14px"><div class="seg" role="group"><button data-pg="vista" aria-pressed="false">Pagou na hora</button><button data-pg="parcelado" aria-pressed="true">Vai pagar depois</button></div>' +
-      '<div class="row" id="fv-parc"><label class="field">Parcelas' + parcSel("fv-n", 1) + '</label><label class="field">1º pagamento<input type="date" id="fv-venc" value="' + addMonths(today(), 1) + '"></label></div></div>' +
+      '<div id="fv-pg" hidden style="display:flex;flex-direction:column;gap:14px"><span class="field-lbl">Como ela vai pagar?</span>' + modoHTML("fv", "total", 2, '<button type="button" data-modo="vista" aria-pressed="false">Pagou agora</button>') + "</div>" +
       '<div class="summary" id="fv-sum"></div><p class="err" id="fv-err" hidden></p>' +
       '<button class="btn btn-primary btn-block" id="fv-ok">' + I.check + "Confirmar venda</button>",
       sh => {
-        let pg = "parcelado", tocado = false;
+        let tocado = false, M;
         const prod = () => S.produtos[$("#fv-prod", sh).value];
         const qtd = () => Math.max(1, parseInt($("#fv-qtd", sh).value, 10) || 1);
         const auto = () => { if (tocado) return; const p = prod(); $("#fv-valor", sh).value = p && p.preco ? moneyInput(p.preco * qtd()) : ""; };
         function upd() {
           const cli = $("#fv-cli", sh).value;
-          $("#fv-nova-w", sh).hidden = cli !== "__nova"; $("#fv-pg", sh).hidden = !cli; $("#fv-parc", sh).hidden = pg !== "parcelado";
-          sh.querySelectorAll("[data-pg]").forEach(b => b.setAttribute("aria-pressed", b.dataset.pg === pg));
-          const p = prod(), v = parseMoney($("#fv-valor", sh).value), n = parseInt($("#fv-n", sh).value, 10) || 1, have = Number(p && p.qtd) || 0;
+          if (!M) return;
+          const pg = M.modo;
+          $("#fv-nova-w", sh).hidden = cli !== "__nova"; $("#fv-pg", sh).hidden = !cli; $("#fv-parc", sh).hidden = pg === "vista"; $("#fv-hint", sh).hidden = pg === "vista";
+          const p = prod(), v = parseMoney($("#fv-valor", sh).value), n = M.n(), have = Number(p && p.qtd) || 0;
           const lines = [["Estoque fica com", Math.max(0, have - qtd()) + " unidade" + (have - qtd() === 1 ? "" : "s")]];
           if (v) lines.push(["Valor", brl(v)]);
-          if (cli && pg === "parcelado" && v) lines.push(["Parcelas", n + "x de " + brl(v / n)], ["1º pagamento", fmtDate($("#fv-venc", sh).value)]);
+          if (cli && pg === "parcelas" && v) lines.push(["Parcelas", n + "x de " + brl(v / n)], ["1º pagamento", fmtDate(M.venc())]);
+          if (cli && pg === "total" && v) lines.push(["Fica devendo", brl(v)], ["Combinado para", fmtDate(M.venc())]);
           $("#fv-sum", sh).innerHTML = lines.map(([a, b]) => '<div class="ln"><span>' + esc(a) + "</span><b>" + esc(b) + "</b></div>").join("");
         }
+        M = modoMount(sh, "fv", "total", () => upd());
         auto(); upd();
         $("#fv-prod", sh).onchange = () => { auto(); upd(); };
         $("#fv-qtd", sh).oninput = () => { auto(); upd(); };
         $("#fv-valor", sh).oninput = () => { tocado = true; upd(); };
         $("#fv-cli", sh).onchange = () => { upd(); if ($("#fv-cli", sh).value === "__nova") $("#fv-nova", sh).focus(); };
-        $("#fv-n", sh).onchange = upd; $("#fv-venc", sh).onchange = upd;
-        sh.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { pg = b.dataset.pg; upd(); });
         $("#fv-ok", sh).onclick = () => {
           $("#fv-err", sh).hidden = true;
           const p = prod(); if (!p) return;
@@ -573,7 +573,8 @@
           const valor = parseMoney($("#fv-valor", sh).value);
           let cid = $("#fv-cli", sh).value, cnome = "";
           if (cid === "__nova" && !$("#fv-nova", sh).value.trim()) return showErr(sh, "#fv-err", "Escreva o nome da cliente.");
-          if (cid && pg === "parcelado" && !valor) return showErr(sh, "#fv-err", "Coloque o valor para dividir nas parcelas.");
+          const pg = M.modo;
+          if (cid && pg !== "vista" && !valor) return showErr(sh, "#fv-err", "Coloque o valor da venda.");
           const resto = have - q;
           put("produtos", pid, Object.assign({}, p, { qtd: resto }));
           if (cid) {
@@ -581,8 +582,8 @@
             if (cid === "__nova") { cid = uid(); c = { nome: $("#fv-nova", sh).value.trim(), codigo: String(proxCodigo()), telefone: "", compras: [] }; }
             else c = JSON.parse(JSON.stringify(S.clientes[cid]));
             cnome = c.nome; c.compras = c.compras || [];
-            const n = pg === "parcelado" ? (parseInt($("#fv-n", sh).value, 10) || 1) : 1;
-            c.compras.push({ id: uid(), data: today(), descricao: (q > 1 ? q + "x " : "") + p.nome, valor, parcelas: dividir(valor, n, pg === "parcelado" ? ($("#fv-venc", sh).value || addMonths(today(), 1)) : today(), pg !== "parcelado") });
+            const vista = pg === "vista";
+            c.compras.push({ id: uid(), data: today(), descricao: (q > 1 ? q + "x " : "") + p.nome, valor, modo: vista ? "vista" : pg, parcelas: dividir(valor, vista ? 1 : M.n(), vista ? today() : M.venc(), vista) });
             put("clientes", cid, c);
           }
           put("vendas", uid(), { data: today(), produtoId: pid, produtoNome: p.nome, qtd: q, valor, clienteId: cid || "", clienteNome: cnome });
@@ -590,6 +591,26 @@
           toast(resto <= 0 ? "Venda anotada. Acabou o " + p.nome + "!" : resto <= minimo(p) ? "Venda anotada. Atenção: só resta " + resto + "!" : "Venda anotada. Restam " + resto + ".");
         };
       });
+  }
+  // Forma de cobrar: "total" (um valor só, vai abatendo) ou "parcelas"
+  const modoHTML = (px, modo, nDef, extra) => '<div class="seg" role="group" id="' + px + '-modo">' + (extra || "") +
+    '<button type="button" data-modo="total" aria-pressed="' + (modo === "total") + '">Deve o total</button><button type="button" data-modo="parcelas" aria-pressed="' + (modo === "parcelas") + '">Em parcelas</button></div>' +
+    '<div class="row" id="' + px + '-parc"><label class="field" id="' + px + '-nf">Parcelas' + parcSel(px + "-n", nDef) + '</label><label class="field"><span id="' + px + '-vl">1º pagamento</span><input type="date" id="' + px + '-venc" value="' + addMonths(today(), 1) + '"></label></div>' +
+    '<p class="modo-hint" id="' + px + '-hint"></p>';
+  function modoMount(sh, px, modo, onChange) {
+    const st = { modo };
+    const draw = () => {
+      sh.querySelectorAll("#" + px + "-modo [data-modo]").forEach(b => b.setAttribute("aria-pressed", b.dataset.modo === st.modo));
+      const tot = st.modo === "total";
+      const nf = $("#" + px + "-nf", sh); if (nf) nf.hidden = tot;
+      const vl = $("#" + px + "-vl", sh); if (vl) vl.textContent = tot ? "Combinado para" : "1º pagamento";
+      const h = $("#" + px + "-hint", sh); if (h) h.textContent = tot ? "Fica um valor só. Cada vez que ela pagar alguma coisa, use \"Registrar pagamento\" e o app vai abatendo." : "O app divide em parcelas mensais. Se ela pagar um valor diferente, use \"Registrar pagamento\".";
+      onChange && onChange();
+    };
+    sh.querySelectorAll("#" + px + "-modo [data-modo]").forEach(b => b.onclick = () => { st.modo = b.dataset.modo; draw(); });
+    $("#" + px + "-n", sh).onchange = () => onChange && onChange(); $("#" + px + "-venc", sh).onchange = () => onChange && onChange();
+    draw();
+    return { get modo() { return st.modo; }, set modo(v) { st.modo = v; draw(); }, n: () => st.modo === "total" ? 1 : (parseInt($("#" + px + "-n", sh).value, 10) || 1), venc: () => $("#" + px + "-venc", sh).value || addMonths(today(), 1), draw };
   }
   function dividir(valor, n, primeiro, pago) {
     const cents = Math.round(valor * 100), base = Math.floor(cents / n), resto = cents - base * n, out = [];
@@ -609,7 +630,7 @@
           '</select><select id="fc-am" aria-label="Mês"><option value="">Mês</option>' + MESES_LONGO.map((n, i) => { const v = pad(i + 1); return '<option value="' + v + '"' + (v === am ? " selected" : "") + ">" + n.charAt(0).toUpperCase() + n.slice(1) + "</option>"; }).join("") + "</select></div></div>"; })() +
       (!c ? '<div class="alt"><b>Ela já está te devendo?</b><p>Coloque o valor que está em aberto hoje. O app divide nas parcelas e já entra no total a receber.</p>' +
         '<label class="field">Valor em aberto<input type="text" inputmode="decimal" id="fc-aberto" placeholder="R$ 0,00"></label>' +
-        '<div class="row"><label class="field">Parcelas' + parcSel("fc-n", 1) + '</label><label class="field">Próximo pagamento<input type="date" id="fc-venc" value="' + addMonths(today(), 1) + '"></label></div><div class="summary" id="fc-sum" hidden></div></div>' : "") +
+        modoHTML("fc", "total", 2) + '<div class="summary" id="fc-sum" hidden></div></div>' : "") +
       '<p class="err" id="fc-err" hidden></p><button class="btn btn-primary btn-block" id="fc-ok">' + I.check + "Salvar cliente</button>" +
       (c ? '<div id="fc-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar cliente</button></div>" : ""),
       sh => {
@@ -624,9 +645,11 @@
         drawF();
         if (!c) {
           $("#fc-nome", sh).focus();
-          const upd = () => { const v = parseMoney($("#fc-aberto", sh).value), n = parseInt($("#fc-n", sh).value, 10) || 1, el = $("#fc-sum", sh);
-            el.hidden = !v; if (v) el.innerHTML = '<div class="ln"><span>Fica</span><b>' + esc(n + "x de " + brl(v / n)) + '</b></div><div class="ln"><span>Primeira em</span><b>' + esc(fmtDate($("#fc-venc", sh).value)) + "</b></div>"; };
-          $("#fc-aberto", sh).oninput = upd; $("#fc-n", sh).onchange = upd; $("#fc-venc", sh).onchange = upd;
+          let MC;
+          const upd = () => { if (!MC) return; const v = parseMoney($("#fc-aberto", sh).value), n = MC.n(), el = $("#fc-sum", sh);
+            el.hidden = !v; if (v) el.innerHTML = '<div class="ln"><span>Fica</span><b>' + esc(MC.modo === "total" ? brl(v) + " (vai abatendo)" : n + "x de " + brl(v / n)) + '</b></div><div class="ln"><span>' + (MC.modo === "total" ? "Combinado para" : "Primeira em") + "</span><b>" + esc(fmtDate(MC.venc())) + "</b></div>"; };
+          MC = modoMount(sh, "fc", "total", upd); sh._mc = MC;
+          $("#fc-aberto", sh).oninput = upd;
         }
         $("#fc-ok", sh).onclick = () => {
           const nome = $("#fc-nome", sh).value.trim(); if (!nome) return showErr(sh, "#fc-err", "Escreva o nome da cliente.");
@@ -638,7 +661,7 @@
           const nid = id || uid();
           const novo = Object.assign({ compras: [] }, c || {}, { nome, codigo: $("#fc-cod", sh).value.trim() || String(proxCodigo()), telefone: $("#fc-tel", sh).value.trim(), aniversario: ad && am ? am + "-" + ad : "", foto: fotoC });
           const aberto = !c ? parseMoney($("#fc-aberto", sh).value) : 0;
-          if (aberto) novo.compras = (novo.compras || []).concat([{ id: uid(), data: today(), descricao: "Valor em aberto anterior", valor: aberto, parcelas: dividir(aberto, parseInt($("#fc-n", sh).value, 10) || 1, $("#fc-venc", sh).value || addMonths(today(), 1), false) }]);
+          if (aberto) novo.compras = (novo.compras || []).concat([{ id: uid(), data: today(), descricao: "Valor em aberto anterior", valor: aberto, modo: sh._mc.modo, parcelas: dividir(aberto, sh._mc.n(), sh._mc.venc(), false) }]);
           put("clientes", nid, novo);
           toast("Cliente salva"); verCliente(nid);
         };
@@ -668,10 +691,10 @@
       b += '<div class="buy"><div class="hd"><div style="min-width:0"><b>' + esc(cp.descricao || "Compra") + '</b><div class="when">Lançado em ' + fmtDate(cp.data) + '</div></div><div style="text-align:right;flex:none"><b class="num">' + brl(cp.valor) + "</b><div>" + (ab ? '<span class="chip amber">' + ab + " em aberto</span>" : '<span class="chip green">Quitada</span>') + "</div></div></div>";
       (cp.parcelas || []).forEach((pa, i) => {
         const d = daysUntil(pa.vence), inteiras = cp.parcelas.filter(x => !x.parcial), n = inteiras.length, pos = inteiras.indexOf(pa);
-        b += '<div class="parc' + (pa.pago ? " paid" : "") + '"><div class="l"><div class="t"><b class="num">' + (pa.parcial ? "Parte paga · " : n > 1 ? (pos + 1) + "ª de " + n + " · " : "") + brl(pa.valor) + "</b><span>" + (pa.pago ? (pa.parcial ? "Pago uma parte em " : "Paga em ") + fmtDate(pa.pagoEm) : (d < 0 ? "Atrasada desde " : "Vence ") + fmtDate(pa.vence)) + "</span></div>" +
+        b += '<div class="parc' + (pa.pago ? " paid" : "") + '"><div class="l"><div class="t"><b class="num">' + (pa.parcial ? "Parte paga · " : cp.modo === "total" && !pa.pago ? "Falta pagar · " : n > 1 ? (pos + 1) + "ª de " + n + " · " : "") + brl(pa.valor) + "</b><span>" + (pa.pago ? (pa.parcial ? "Pago uma parte em " : "Paga em ") + fmtDate(pa.pagoEm) : (d < 0 ? "Atrasada desde " : cp.modo === "total" ? "Combinado para " : "Vence ") + fmtDate(pa.vence)) + "</span></div>" +
           (pa.pago ? '<span class="chip green">Paga</span>' : '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : quando(d)) + "</span>") + "</div>" +
           (pa.parcial ? "" : pa.pago ? '<button class="btn btn-line" data-act="pagar" data-v="0" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">Desfazer</button>'
-                   : '<button class="btn btn-green" data-act="pagar" data-v="1" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">' + I.check + "Recebi esta parcela</button>") + "</div>";
+                   : '<div class="row parc-acts"><button class="btn btn-green" data-act="pagar" data-v="1" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '" data-i="' + i + '">' + I.check + "Pagou tudo" + '</button><button class="btn btn-ghost" data-act="receber" data-id="' + esc(id) + '">' + I.cash + "Pagou parte</button></div>") + "</div>";
       });
       b += '<div><button class="btn btn-line btn-block" style="min-height:46px;font-size:.9rem" data-act="apagar-compra" data-id="' + esc(id) + '" data-c="' + esc(cp.id) + '">' + I.trash + "Apagar compra</button></div></div>";
     });
@@ -751,13 +774,14 @@
       '<p style="color:var(--ink-2)">Para ' + esc(c.nome) + '. Isto não mexe no estoque; para tirar do estoque use "Vender".</p>' +
       '<label class="field">O que é<span class="hint">Uma compra nova ou o valor que ela já devia.</span><input type="text" id="fk-desc" placeholder="Ex: Valor em aberto anterior"></label>' +
       '<label class="field">Valor<input type="text" inputmode="decimal" id="fk-valor" placeholder="R$ 0,00"></label>' +
-      '<div class="row"><label class="field">Parcelas' + parcSel("fk-n", 2) + '</label><label class="field">1º pagamento<input type="date" id="fk-venc" value="' + addMonths(today(), 1) + '"></label></div>' +
+      '<span class="field-lbl">Como ela vai pagar?</span>' + modoHTML("fk", "total", 2) +
       '<p class="err" id="fk-err" hidden></p><button class="btn btn-primary btn-block" id="fk-ok">' + I.check + "Salvar compra</button>",
       sh => {
+        const MK = modoMount(sh, "fk", "total");
         $("#fk-ok", sh).onclick = () => {
           const valor = parseMoney($("#fk-valor", sh).value); if (!valor) return showErr(sh, "#fk-err", "Coloque o valor da compra.");
           const cc = JSON.parse(JSON.stringify(c)); cc.compras = cc.compras || []; semDesfazer(cc);
-          cc.compras.push({ id: uid(), data: today(), descricao: $("#fk-desc", sh).value.trim() || "Compra", valor, parcelas: dividir(valor, parseInt($("#fk-n", sh).value, 10) || 1, $("#fk-venc", sh).value || addMonths(today(), 1), false) });
+          cc.compras.push({ id: uid(), data: today(), descricao: $("#fk-desc", sh).value.trim() || "Compra", valor, modo: MK.modo, parcelas: dividir(valor, MK.n(), MK.venc(), false) });
           put("clientes", id, cc); toast("Compra anotada"); verCliente(id);
         };
       });

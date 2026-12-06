@@ -639,3 +639,7 @@ img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px 
 .pay-ico svg { width: 18px; height: 18px; }
 .pay-tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .pay-tx span { font-size: .82rem; color: var(--ink-2); font-weight: 600; }
+.field-lbl { font-weight: 700; font-size: .95rem; margin-bottom: -6px; }
+.modo-hint { margin: -4px 0 0; font-size: .84rem; color: var(--ink-2); font-weight: 600; line-height: 1.4; }
+.modo-hint:empty { display: none; }
+.parc-acts .btn { min-height: 48px; font-size: .9rem; padding: 0 10px; }
