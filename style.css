@@ -670,3 +670,7 @@ img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px 
 .cal-it .bday-who { flex: 1; min-width: 0; }
 .cal-dt { flex: none; width: 34px; text-align: center; font-weight: 800; font-size: 1.1rem; color: #9d1b4f; }
 .cal-vazio { margin: 0; color: var(--ink-2); font-weight: 600; font-size: .9rem; }
+.dt-chips { margin: 2px 0 2px; }
+.dt-chips .btn[aria-pressed="true"] { background: var(--plum); color: #fff; border-color: var(--plum); }
+.pay-dt { border: 0; background: none; padding: 0; font: inherit; color: var(--plum); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; display: inline-flex; align-items: center; gap: 4px; }
+.pay-dt svg { width: 13px; height: 13px; }
