@@ -850,7 +850,29 @@
   /* ---------- níveis das clientes ---------- */
   const NIVEIS = [["bronze", "Bronze"], ["prata", "Prata"], ["ouro", "Ouro"], ["diamante", "Diamante"]];
   const cfgReg = () => ofTipo("config-niveis")[0] || null;
-  const cfgNiveis = () => Object.assign({ base: "12m", prata: 500, ouro: 1500, diamante: 3000 }, cfgReg() || {});
+  const cfgNiveis = () => Object.assign({ base: "12m", prata: 500, ouro: 1500, diamante: 3000, pontual: true, carencia: 3 }, cfgReg() || {});
+  // Pontualidade: parcelas pagas até a data combinada (com alguns dias de tolerância). Compras à vista não contam.
+  function pontualidade(c, cf, id) {
+    const lim = cf.base === "12m" ? addMonths(today(), -12) : "", tol = Math.max(0, Number(cf.carencia) || 0);
+    let pagas = 0, emDia = 0;
+    (c.compras || []).forEach(cp => { if (cp.modo === "vista") return; (cp.parcelas || []).forEach(pa => {
+      if (!pa.pago || !pa.pagoEm || !pa.vence || (lim && pa.pagoEm < lim)) return;
+      pagas++; if (pa.pagoEm <= addDays(pa.vence, tol)) emDia++;
+    }); });
+    const atr = abertas(c).filter(x => x.parcela.vence < addDays(today(), -tol));
+    const diasAtraso = atr.length ? -daysUntil(atr[0].parcela.vence) : 0;
+    const naLista = !!(id && inadDoCliente(id));
+    const pct = pagas ? Math.round(emDia / pagas * 100) : 0;
+    let ajuste = 0, motivo = "";
+    if (cf.pontual === false) return { pagas, emDia, pct, ajuste, motivo, desligado: true };
+    if (naLista) { ajuste = -2; motivo = "Está na lista de inadimplência: caiu 2 níveis."; }
+    else if (diasAtraso > 30) { ajuste = -2; motivo = "Tem parcela atrasada há " + diasAtraso + " dias: caiu 2 níveis."; }
+    else if (atr.length) { ajuste = -1; motivo = "Tem parcela atrasada há " + diasAtraso + (diasAtraso === 1 ? " dia" : " dias") + ": caiu 1 nível. Volta quando pagar."; }
+    else if (pagas >= 3 && pct < 70) { ajuste = -1; motivo = "Atrasou muitas parcelas: caiu 1 nível."; }
+    else if (pagas >= 3 && pct >= 90) { ajuste = 1; motivo = "Paga em dia: ganhou 1 nível."; }
+    else motivo = pagas < 3 ? "Com 3 parcelas pagas em dia, ganha 1 nível." : "Pagando 90% em dia, ganha 1 nível.";
+    return { pagas, emDia, pct, ajuste, motivo, diasAtraso };
+  }
   function compradoCli(c, base) {
     const lim = base === "12m" ? addMonths(today(), -12) : "";
     return somaC((c.compras || []).filter(cp => !ehSaldoAnterior(cp) && (!lim || String(cp.data) >= lim)));
@@ -858,9 +880,11 @@
   function nivel(c, cf) {
     cf = cf || cfgNiveis();
     const v = compradoCli(c, cf.base), lim = [0, cf.prata, cf.ouro, cf.diamante];
-    let k = v >= cf.diamante ? 3 : v >= cf.ouro ? 2 : v >= cf.prata ? 1 : 0;
+    const k0 = v >= cf.diamante ? 3 : v >= cf.ouro ? 2 : v >= cf.prata ? 1 : 0;
+    const pont = pontualidade(c, cf, c.id);
+    let k = Math.max(0, Math.min(3, k0 + pont.ajuste)); const bonus = k - k0;
     const fixo = NIVEIS.findIndex(n => n[0] === c.nivelFixo); if (fixo >= 0) k = fixo;
-    return { k, id: NIVEIS[k][0], nome: NIVEIS[k][1], v, fixo: fixo >= 0, prox: k < 3 && fixo < 0 ? { nome: NIVEIS[k + 1][1], id: NIVEIS[k + 1][0], falta: lim[k + 1] - v, pct: Math.max(0, Math.min(100, Math.round((v - lim[k]) / Math.max(1, lim[k + 1] - lim[k]) * 100))) } : null };
+    return { k, id: NIVEIS[k][0], nome: NIVEIS[k][1], v, fixo: fixo >= 0, pont, bonus: fixo < 0 ? bonus : 0, prox: k < 3 && k0 < 3 && fixo < 0 && pont.ajuste >= 0 ? { nome: NIVEIS[k + 1][1], id: NIVEIS[k + 1][0], falta: lim[k0 + 1] - v, pct: Math.max(0, Math.min(100, Math.round((v - lim[k0]) / Math.max(1, lim[k0 + 1] - lim[k0]) * 100))) } : null };
   }
   const selo = (id, cls) => '<svg class="selo ' + (cls || "") + '" viewBox="0 0 32 32" aria-hidden="true"><use href="#nv-' + id + '"/></svg>';
   const chipNivel = (n) => '<span class="nv nv-' + n.id + '">' + selo(n.id) + n.nome + "</span>";
@@ -888,25 +912,27 @@
     const cf = cfgNiveis(); let base = cf.base;
     const inp = (id, nome, v, txt) => '<label class="nv-inp">' + selo(id, "lg") + '<span><b>' + nome + '</b><small>' + txt + '</small></span><input type="text" inputmode="decimal" id="fn-' + id + '" value="' + moneyInput(v) + '"></label>';
     openSheet("Níveis das clientes",
-      '<p style="color:var(--ink-2)">O nível de cada cliente sobe sozinho conforme o valor que ela compra. Toda cliente começa no Bronze.</p>' +
+      '<p style="color:var(--ink-2)">O nível de cada cliente sobe sozinho conforme o valor que ela compra. Quem paga em dia sobe, e quem atrasa cai. Toda cliente começa no Bronze.</p>' +
       '<span class="field-lbl">Contar as compras</span><div class="seg" role="group" id="fn-base"><button type="button" data-b="12m" aria-pressed="' + (base === "12m") + '">Dos últimos 12 meses</button><button type="button" data-b="tudo" aria-pressed="' + (base === "tudo") + '">Desde sempre</button></div>' +
       '<div class="nv-inps"><div class="nv-inp">' + selo("bronze", "lg") + "<span><b>Bronze</b><small>Toda cliente começa aqui</small></span></div>" + inp("prata", "Prata", cf.prata, "A partir de") + inp("ouro", "Ouro", cf.ouro, "A partir de") + inp("diamante", "Diamante", cf.diamante, "A partir de") + "</div>" +
+      '<label class="check"><input type="checkbox" id="fn-pont"' + (cf.pontual !== false ? " checked" : "") + '><span><b>Contar a pontualidade</b><br>Pagou 90% das parcelas em dia (mínimo de 3): sobe 1 nível.<br>Tem parcela atrasada agora, ou atrasou mais de 30% das parcelas: cai 1 nível.<br>Atrasada há mais de 30 dias ou na lista de inadimplência: cai 2 níveis.<br>Quando ela acerta os pagamentos, o nível volta sozinho.</span></label>' +
+      '<label class="nv-inp"><span class="nv-auto">' + I.clock + '</span><span><b>Tolerância</b><small>Dias depois do vencimento que ainda contam como em dia</small></span><input type="number" inputmode="numeric" min="0" max="30" id="fn-tol" value="' + (Number(cf.carencia) || 0) + '" style="width:26%"></label>' +
       '<p class="err" id="fn-err" hidden></p><button class="btn btn-primary btn-block" id="fn-ok">' + I.check + "Salvar níveis</button>",
       sh => {
         sh.querySelectorAll("#fn-base button").forEach(b => b.onclick = () => { base = b.dataset.b; sh.querySelectorAll("#fn-base button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
         $("#fn-ok", sh).onclick = () => {
           const p = parseMoney($("#fn-prata", sh).value), o = parseMoney($("#fn-ouro", sh).value), d = parseMoney($("#fn-diamante", sh).value);
           if (!(p > 0 && o > p && d > o)) return showErr(sh, "#fn-err", "Os valores precisam subir: Prata menor que Ouro, e Ouro menor que Diamante.");
-          const r = cfgReg(); put("vendas", r ? r.id : uid(), { tipo: "config-niveis", base, prata: p, ouro: o, diamante: d });
+          const r = cfgReg(); put("vendas", r ? r.id : uid(), { tipo: "config-niveis", base, prata: p, ouro: o, diamante: d, pontual: $("#fn-pont", sh).checked, carencia: Math.max(0, Math.min(30, parseInt($("#fn-tol", sh).value, 10) || 0)) });
           closeSheet(); toast("Níveis atualizados");
         };
       });
   }
   function fNivelCliente(id) {
     const c = S.clientes[id]; if (!c) return;
-    const auto = nivel(Object.assign({}, c, { nivelFixo: "" }));
+    const auto = nivel(Object.assign({ id }, c, { nivelFixo: "" }));
     openSheet("Nível de " + String(c.nome).split(" ")[0],
-      '<p style="color:var(--ink-2)">Pelo que ela comprou, o nível dela é <b>' + auto.nome + "</b>. Se quiser, escolha outro nível só para ela.</p>" +
+      '<p style="color:var(--ink-2)">Pelo que ela comprou e pela pontualidade, o nível dela é <b>' + auto.nome + "</b>. Se quiser, escolha outro nível só para ela.</p>" +
       '<div class="nv-pick"><button data-n="" aria-pressed="' + !c.nivelFixo + '"><span class="nv-auto">' + I.chart + "</span><b>Automático</b><small>" + auto.nome + "</small></button>" +
       NIVEIS.map(([k, t]) => '<button data-n="' + k + '" aria-pressed="' + (c.nivelFixo === k) + '">' + selo(k, "lg") + "<b>" + t + "</b><small>Fixo</small></button>").join("") + "</div>",
       sh => sh.querySelectorAll(".nv-pick button").forEach(b => b.onclick = () => {
@@ -917,7 +943,8 @@
   function blocoNivel(c) {
     const cf = cfgNiveis(), n = nivel(c, cf);
     return '<div class="nv-bloco nv-' + n.id + '">' + selo(n.id, "xl") + '<div class="nv-b-t"><span class="lbl">Cliente</span><b>' + n.nome + (n.fixo ? ' <small>(fixo)</small>' : "") + "</b><span>Comprou " + brl(n.v) + (cf.base === "12m" ? " nos últimos 12 meses" : " desde sempre") + "</span>" +
-      (n.prox ? '<div class="nv-prog"><i style="width:' + n.pct + '%"></i></div><span class="nv-falta">Faltam <b class="num">' + brl(n.prox.falta) + "</b> para " + n.prox.nome + "</span>" : n.k === 3 && !n.fixo ? '<span class="nv-falta">Nível mais alto!</span>' : "") +
+      (n.prox ? '<div class="nv-prog"><i style="width:' + n.pct + '%"></i></div><span class="nv-falta">Faltam <b class="num">' + brl(n.prox.falta) + "</b> em compras para " + n.prox.nome + "</span>" : n.k === 3 && !n.fixo ? '<span class="nv-falta">Nível mais alto!</span>' : "") +
+      (!n.pont.desligado && !n.fixo ? '<span class="nv-pont' + (n.pont.ajuste > 0 ? " ok" : n.pont.ajuste < 0 ? " ruim" : "") + '">' + (n.pont.ajuste > 0 ? I.checkCircle : n.pont.ajuste < 0 ? I.alert : I.clock) + "<span>" + (n.pont.pagas ? "Pagou " + n.pont.emDia + " de " + n.pont.pagas + (n.pont.pagas === 1 ? " parcela" : " parcelas") + " em dia (" + n.pont.pct + "%). " : "") + "<b>" + esc(n.pont.motivo) + "</b></span></span>" : "") +
       '</div><button class="nv-cfg" data-act="nivel-cliente" data-id="' + esc(c.id) + '">Mudar</button></div>';
   }
 
@@ -943,7 +970,7 @@
     h += '<div class="list">' + l.map(r => {
       const s = saldoInad(r), dias = r.desde ? -daysUntil(r.desde) : null, c = r.clienteId ? S.clientes[r.clienteId] : null, w = !r.quitado && s > 0 ? linkWhats(r.telefone || (c && c.telefone), msgCobrar(r)) : "";
       return '<article class="inad' + (r.quitado ? " ok" : "") + '"><button class="inad-main" data-act="editar-inad" data-id="' + esc(r.id) + '">' + (c ? avatarC(c) : avatar(r.nome)) + '<span class="inad-t"><b>' + (r.codigo ? '<span class="cod num">Nº ' + esc(r.codigo) + "</span>" : "") + esc(r.nome || "Sem nome") + "</b>" +
-        (r.telefone ? '<span class="tel">' + I.phone + esc(r.telefone) + "</span>" : "") + '<span class="tags">' + (r.quitado ? '<span class="chip green">Quitado ' + fmtNice(r.quitadoEm) + "</span>" : dias !== null ? '<span class="chip ' + (dias >= 60 ? "red" : "amber") + '">Desde ' + fmtDate(r.desde) + (dias > 0 ? " · " + dias + " dias" : "") + "</span>" : "") + (r.doApp ? '<span class="chip plum">Parcelas do app</span>' : "") + (c ? chipNivel(nivel(c)) : "") + "</span>" + (r.obs ? '<span class="inad-obs">' + esc(r.obs) + "</span>" : "") + '</span><span class="inad-v"><span>' + (r.quitado ? "Era" : "Deve") + '</span><b class="num">' + brl(r.quitado ? r.valor || 0 : s) + "</b></span></button>" +
+        (r.telefone ? '<span class="tel">' + I.phone + esc(r.telefone) + "</span>" : "") + '<span class="tags">' + (r.quitado ? '<span class="chip green">Quitado ' + fmtNice(r.quitadoEm) + "</span>" : dias !== null ? '<span class="chip ' + (dias >= 60 ? "red" : "amber") + '">Desde ' + fmtDate(r.desde) + (dias > 0 ? " · " + dias + " dias" : "") + "</span>" : "") + (r.doApp ? '<span class="chip plum">Parcelas do app</span>' : "") + (c ? chipNivel(nivel(Object.assign({ id: r.clienteId }, c))) : "") + "</span>" + (r.obs ? '<span class="inad-obs">' + esc(r.obs) + "</span>" : "") + '</span><span class="inad-v"><span>' + (r.quitado ? "Era" : "Deve") + '</span><b class="num">' + brl(r.quitado ? r.valor || 0 : s) + "</b></span></button>" +
         (r.quitado ? "" : '<div class="row inad-acts">' + (w ? '<a class="btn btn-ghost" href="' + esc(w) + '" target="_blank" rel="noopener">' + I.whats + "Cobrar</a>" : "") + (s > 0 ? '<button class="btn btn-green" data-act="recebi-inad" data-id="' + esc(r.id) + '">' + I.cash + "Recebi</button>" : '<button class="btn btn-green" data-act="quitar-inad" data-id="' + esc(r.id) + '">' + I.check + "Está em dia, tirar</button>") + "</div>") + "</article>";
     }).join("") + "</div>";
     return h;

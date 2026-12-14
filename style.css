@@ -956,3 +956,9 @@ svg.selo.av-selo { position: absolute; right: -6px; bottom: -6px; width: 24px; h
 .fi-lig[hidden] { display: none; }
 .fi-sug .avatar, .fi-lig .avatar { width: 38px; height: 38px; border-radius: 12px; font-size: .8rem; }
 .fi-sug .gs-t, .fi-lig .gs-t { flex: 1; }
+.nv-pont { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: .78rem !important; font-weight: 600; color: var(--ink-2); line-height: 1.35; }
+.nv-pont > svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--ink-3); }
+.nv-pont.ruim { color: var(--red); } .nv-pont.ruim > svg { color: var(--red); }
+.nv-pont.ok { color: var(--green); } .nv-pont.ok > svg { color: var(--green); }
+.nv-tile .nv-up { font-size: .65rem; color: var(--green); }
+.nv-inp > span.nv-auto { flex: none; }
