@@ -75,7 +75,12 @@
     chart: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     back: '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
     trophy: '<svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M16 5h3v2a3 3 0 0 1-3 3M8 5H5v2a3 3 0 0 0 3 3M12 13v4M8 21h8M9 17h6"/></svg>',
-    phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>'
+    phone: '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2.5"/></svg>',
+    sheet: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 9v12"/></svg>',
+    pix: '<svg viewBox="0 0 24 24"><path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/><path d="m7.5 9.5 2.6 2.5-2.6 2.5M16.5 9.5 13.9 12l2.6 2.5"/></svg>',
+    card: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15V7"/><path d="M16 14h.01"/></svg>'
   };
 
   /* ================= data layer ================= */
@@ -210,7 +215,7 @@
     });
     const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
     const app = $("#app"); if (app.dataset.tab !== tab) { app.dataset.tab = tab; app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); clearTimeout(render._t); render._t = setTimeout(() => app.classList.remove("enter"), 700); }
-    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "boletos" ? vBoletos() : tab === "relatorios" ? vRelatorios() : vInicio(av);
+    $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "boletos" ? vBoletos() : tab === "relatorios" ? vRelatorios() : tab === "caixa" ? vCaixa() : vInicio(av);
     if (fid) { const el = document.getElementById(fid); if (el && el.closest("#app")) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
   }
 
@@ -260,7 +265,11 @@
       '<button class="q q1" data-act="vender"><span class="i">' + I.bag + "</span>Registrar venda</button>" +
       '<button class="q q2" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
       '<button class="q q3" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button>" +
-      '<button class="q q4" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button></div>";
+      '<button class="q q4" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button>" +
+      '<button class="q q5" data-act="nova-entrada"><span class="i">' + I.wallet + "</span>Anotar entrada</button>" +
+      '<button class="q q6" data-act="ver-inad"><span class="i">' + I.alert + (n => n ? '<span class="q-n num">' + n + "</span>" : "")(inadAbertos().length) + "</span>Inadimplência</button></div>";
+    { const mk = mesKey(today()), R = resumoMes(mk);
+      h += '<button class="cx-strip" data-act="go" data-tab="caixa"><span class="cx-strip-ic">' + I.wallet + '</span><span class="cx-strip-t"><span>Caixa de hoje</span><b class="num">' + brl(R.porDia[today()] || 0) + '</b></span><span class="cx-strip-t r"><span>No mês' + (fechamento(mk) ? " · fechado" : "") + '</span><b class="num">' + brl(R.total) + '</b></span><span class="att-go">' + I.chev + "</span></button>"; }
     h += '<button class="foto-cta" data-act="ler-foto"><span class="i">' + I.camera + '</span><span class="tx"><b>Preencher por foto</b><span>Tire foto do pedido, da nota ou da ficha e o app preenche</span></span><span class="att-go">' + I.chev + "</span></button>";
 
     const aniv = aniversariantes(7);
@@ -331,19 +340,27 @@
   }
   function vClientes() {
     const all = clientes();
-    let h = '<div class="wrap page-top"><div class="page-h"><h1>Clientes</h1><button class="btn btn-dark" data-act="novo-cliente">' + I.plus + "Cliente</button></div>";
+    const nInad = inadAbertos().length;
+    let h = '<div class="wrap page-top"><div class="page-h"><h1>Clientes</h1>' + (cliAba === "inad" ? "" : '<button class="btn btn-dark" data-act="novo-cliente">' + I.plus + "Cliente</button>") + "</div>";
+    h += '<div class="seg" role="group">' + [["todas", "Clientes"], ["inad", "Inadimplência" + (nInad ? " · " + nInad : "")]].map(([k, t]) => '<button data-act="cli-aba" data-k="' + k + '" aria-pressed="' + (cliAba === k) + '">' + t + "</button>").join("") + "</div>";
+    if (cliAba === "inad") return h + vInad() + "</div>";
     if (!all.length) return h + empty(I.people, "Nenhuma cliente ainda", "Quando você vender parcelado, a cliente aparece aqui com as parcelas que faltam.", "novo-cliente", "Cadastrar cliente") + "</div>";
     const tot = all.reduce((s, c) => s + devido(c), 0);
     h += '<div class="total-card"><div><div class="lbl">Total a receber</div><div class="v num">' + brl(tot) + '</div></div><div style="text-align:right"><div class="lbl">Com parcela aberta</div><div class="v num" style="font-size:1.3rem">' + all.filter(c => devido(c) > 0).length + "</div></div></div>";
     h += '<label class="search">' + I.search + '<input type="search" id="buscaCli" placeholder="Procurar por nome, Nº ou telefone" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar cliente"></label>';
-    const l = all.filter(c => !busca || norm(c.nome + " " + (c.codigo || "") + " " + (c.telefone || "")).includes(norm(busca)));
+    const cf = cfgNiveis();
+    h += cardNiveis(all, cf);
+    const l = all.filter(c => (!busca || norm(c.nome + " " + (c.codigo || "") + " " + (c.telefone || "")).includes(norm(busca))) && (!nivelFiltro || nivel(c, cf).id === nivelFiltro));
+    if (nivelFiltro) h += '<div class="nv-filtro-on">Mostrando só ' + chipNivel({ id: nivelFiltro, nome: NIVEIS.find(n => n[0] === nivelFiltro)[1] }) + '<button class="lnk" data-act="nv-filtro" data-k="">mostrar todas</button></div>';
+    if (!l.length) h += '<div class="empty"><p>Nenhuma cliente aqui.</p></div>';
     const numCod = (c) => { const n = parseInt(String(c.codigo || "").replace(/\D/g, ""), 10); return isNaN(n) ? Infinity : n; };
     l.sort((a, b) => numCod(a) - numCod(b) || String(a.codigo || "").localeCompare(String(b.codigo || "")) || a.nome.localeCompare(b.nome, "pt-BR"));
     h += '<div class="list">' + l.map(c => {
       const ab = abertas(c), prox = ab[0]; let tag;
       if (prox) { const d = daysUntil(prox.parcela.vence); tag = '<span class="chip ' + (d < 0 ? "red" : d <= 5 ? "amber" : "gray") + '">' + (d < 0 ? "Atrasada" : "Próxima " + fmtNice(prox.parcela.vence)) + "</span>"; }
       else tag = '<span class="chip green">Em dia</span>';
-      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '">' + avatarC(c) + '<span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span class=\"tags\">" + tag + anivChip(c) + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
+      const nv = nivel(c, cf), ind = inadDoCliente(c.id);
+      return '<button class="cli" data-act="ver-cliente" data-id="' + esc(c.id) + '"><span class="av-wrap">' + avatarC(c) + selo(nv.id, "av-selo") + '</span><span class="tx"><b>' + codTag(c) + esc(c.nome) + "</b>" + (c.telefone ? '<span class="tel">' + esc(c.telefone) + "</span>" : "") + "<span class=\"tags\">" + chipNivel(nv) + (ind ? '<span class="chip red">Inadimplente</span>' : tag) + anivChip(c) + '</span></span><span class="rt"><b class="num">' + brl(devido(c)) + "</b><span>" + (ab.length ? ab.length + (ab.length === 1 ? " parcela" : " parcelas") : "nada aberto") + "</span></span></button>";
     }).join("") + "</div></div>";
     return h;
   }
@@ -669,6 +686,345 @@
           closeSheet(); toast("Gasto anotado");
         };
         if (ed) $("#fg-del button", sh).onclick = () => askConfirm($("#fg-del", sh), "Apagar este gasto?", "Apagar", () => { del("vendas", g.id); closeSheet(); toast("Gasto apagado"); });
+      });
+  }
+
+  /* ================= caixa, níveis e inadimplência ================= */
+  const ofTipo = (t) => Object.entries(S.vendas).filter(([, v]) => v.tipo === t).map(([id, v]) => Object.assign({ id }, v));
+  const somaC = (arr, f) => Math.round(arr.reduce((s, x) => s + Math.round((Number(f ? f(x) : x.valor) || 0) * 100), 0)) / 100;
+  const mesKey = (iso) => String(iso || "").slice(0, 7);
+  const nomeMes = (mk, curto) => { const [y, m] = mk.split("-").map(Number); return (curto ? MESES[m - 1] : MESES_LONGO[m - 1]) + (curto ? "/" + String(y).slice(2) : " de " + y); };
+  const mesAdd = (mk, k) => { const [y, m] = mk.split("-").map(Number); const d = new Date(y, m - 1 + k, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+  const FORMAS = { dinheiro: "Dinheiro", pix: "Pix", cartao: "Cartão", outro: "Outro" };
+  const ORIGENS = { manual: "Anotado à mão", cliente: "Pagamentos de clientes", venda: "Vendas à vista", inad: "Inadimplência recebida" };
+  let caixaMes = mesKey(today()), caixaDia = "", cliAba = "todas", nivelFiltro = "", inadFiltro = "abertos";
+  function linkWhats(tel, msg) {
+    const dig = String(tel || "").replace(/\D/g, ""); if (dig.length < 10) return "";
+    return "https://wa.me/" + (dig.length <= 11 ? "55" + dig : dig) + "?text=" + encodeURIComponent(msg);
+  }
+
+  /* ---------- caixa ---------- */
+  function entradas(mk) {
+    const out = [], dm = (d) => d && mesKey(d) === mk;
+    ofTipo("caixa").forEach(e => { if (dm(e.data)) out.push({ id: e.id, data: e.data, valor: Number(e.valor) || 0, titulo: e.descricao || "Entrada", forma: e.forma || "outro", origem: "manual" }); });
+    vendasReais().forEach(v => { if (!v.clienteId && dm(v.data)) out.push({ data: v.data, valor: Number(v.valor) || 0, titulo: (v.qtd > 1 ? v.qtd + "x " : "") + (v.produtoNome || "Produto"), origem: "venda" }); });
+    clientes().forEach(c => {
+      const dia = {};
+      (c.compras || []).forEach(cp => (cp.parcelas || []).forEach(pa => { if (pa.pago && dm(pa.pagoEm)) dia[pa.pagoEm] = (dia[pa.pagoEm] || 0) + Math.round((Number(pa.valor) || 0) * 100); }));
+      Object.entries(dia).forEach(([d, v]) => out.push({ data: d, valor: v / 100, titulo: c.nome, origem: "cliente", cliente: c }));
+    });
+    inadimplentes().forEach(r => (r.pagamentos || []).forEach(p => { if (dm(p.data)) out.push({ data: p.data, valor: Number(p.valor) || 0, titulo: r.nome || "Inadimplente", origem: "inad", inadId: r.id }); }));
+    return out.sort((a, b) => b.data.localeCompare(a.data) || b.valor - a.valor);
+  }
+  const fechamento = (mk) => ofTipo("fechamento").find(f => f.mes === mk) || null;
+  const fechamentos = () => ofTipo("fechamento").sort((a, b) => b.mes.localeCompare(a.mes));
+  function resumoMes(mk) {
+    const es = entradas(mk), porOrigem = {}, porForma = {}, porDia = {};
+    es.forEach(e => {
+      porOrigem[e.origem] = (porOrigem[e.origem] || 0) + Math.round(e.valor * 100);
+      if (e.origem === "manual") porForma[e.forma] = (porForma[e.forma] || 0) + Math.round(e.valor * 100);
+      porDia[e.data] = (porDia[e.data] || 0) + Math.round(e.valor * 100);
+    });
+    const fix = (o) => { Object.keys(o).forEach(k => o[k] = o[k] / 100); return o; };
+    const total = somaC(es), dias = Object.keys(porDia).length;
+    const melhor = Object.entries(porDia).sort((a, b) => b[1] - a[1])[0];
+    return { es, total, qtd: es.length, dias, porOrigem: fix(porOrigem), porForma: fix(porForma), porDia: fix(porDia), melhor: melhor ? { data: melhor[0], valor: melhor[1] / 100 } : null };
+  }
+  function iconeEntrada(e) {
+    if (e.origem === "cliente") return avatarC(e.cliente);
+    const cls = e.origem === "venda" ? "cx-ic venda" : e.origem === "inad" ? "cx-ic inad" : "cx-ic " + e.forma;
+    return '<span class="' + cls + '">' + (e.origem === "venda" ? I.bag : e.origem === "inad" ? I.alert : e.forma === "pix" ? I.pix : e.forma === "cartao" ? I.card : I.cash) + "</span>";
+  }
+  function linhaEntrada(e) {
+    const sub = e.origem === "manual" ? FORMAS[e.forma] || "Entrada" : e.origem === "venda" ? "Venda à vista" : e.origem === "cliente" ? "Pagamento de cliente" : "Recebido de inadimplência";
+    const act = e.origem === "manual" ? 'data-act="editar-entrada" data-id="' + esc(e.id) + '"' : e.origem === "cliente" ? 'data-act="ver-cliente" data-id="' + esc(e.cliente.id) + '"' : e.origem === "inad" ? 'data-act="editar-inad" data-id="' + esc(e.inadId) + '"' : "";
+    return '<' + (act ? "button " + act : "div") + ' class="cx-en">' + iconeEntrada(e) + '<span class="cx-en-t"><b>' + esc(e.titulo) + "</b><span>" + esc(sub) + (e.origem !== "manual" ? ' · <i class="auto">automático</i>' : "") + '</span></span><b class="num cx-en-v">+ ' + brl(e.valor) + "</b></" + (act ? "button" : "div") + ">";
+  }
+  function vCaixa() {
+    const hoje = today(), mAtual = mesKey(hoje);
+    if (caixaMes > mAtual) caixaMes = mAtual;
+    const R = resumoMes(caixaMes), fch = fechamento(caixaMes), atual = caixaMes === mAtual;
+    const [yy, mm] = caixaMes.split("-").map(Number), nDias = new Date(yy, mm, 0).getDate();
+    const diasCorridos = atual ? toDate(hoje).getDate() : nDias;
+    let h = '<div class="wrap page-top"><div class="page-h"><button class="btn btn-ghost btn-icon" data-act="go" data-tab="inicio" aria-label="Voltar">' + I.back + '</button><h1 style="flex:1">Caixa</h1><button class="btn btn-dark" data-act="nova-entrada">' + I.plus + "Entrada</button></div>";
+    h += '<div class="cx-mes"><button class="cal-nav" data-act="cx-mes" data-k="-1" aria-label="Mês anterior">' + I.back + '</button><b>' + nomeMes(caixaMes).replace(/^./, s => s.toUpperCase()) + '</b><button class="cal-nav nx" data-act="cx-mes" data-k="1" aria-label="Próximo mês"' + (atual ? " disabled" : "") + ">" + I.back + "</button></div>";
+    h += '<section class="cx-hero' + (fch ? " fechado" : "") + '"><div class="cx-hero-top"><span class="lbl">' + (atual ? "Entrou neste mês" : "Entrou em " + MESES_LONGO[mm - 1]) + "</span>" + (fch ? '<span class="cx-selo">' + I.lock + "Fechado</span>" : "") + '</div><div class="cx-total num">' + brl(R.total) + "</div>" +
+      '<div class="cx-mini">' + (atual ? '<div><span>Hoje</span><b class="num">' + brl(R.porDia[hoje] || 0) + "</b></div>" : '<div><span>Dias com entrada</span><b class="num">' + R.dias + "</b></div>") +
+      '<div><span>Média por dia</span><b class="num">' + brl(R.total / Math.max(1, diasCorridos)) + '</b></div><div><span>Entradas</span><b class="num">' + R.qtd + "</b></div></div></section>";
+    if (fch) {
+      const mudou = Math.round(fch.total * 100) !== Math.round(R.total * 100);
+      h += '<div class="cx-fch' + (mudou ? " mudou" : "") + '"><span class="cx-fch-ic">' + (mudou ? I.alert : I.checkCircle) + '</span><span class="cx-fch-t"><b>' + (mudou ? "Mudou depois do fechamento" : "Mês fechado em " + fmtDate(fch.fechadoEm)) + "</b><span>" + (mudou ? "Fechado com " + brl(fch.total) + ", agora soma " + brl(R.total) + "." : "Total fechado: " + brl(fch.total)) + "</span></span>" +
+        '<button class="btn btn-line btn-sm" data-act="fechar-mes">' + (mudou ? "Fechar de novo" : "Ver") + "</button></div>";
+    }
+    // planilha
+    const dias = Object.keys(R.porDia).sort();
+    if (atual && !dias.includes(hoje)) dias.push(hoje);
+    let acum = 0;
+    h += '<div class="card-r cx-plan"><div class="r-h"><b>' + I.sheet + "Planilha do mês</b><span>toque no dia para ver</span></div>";
+    if (!R.qtd) h += '<p class="r-empty">Nada entrou ' + (atual ? "ainda neste mês" : "neste mês") + '. Toque em <b>+ Entrada</b> para anotar um pagamento. Os pagamentos que você registra nas clientes e as vendas à vista entram aqui sozinhos.</p>';
+    else {
+      h += '<div class="cx-tb"><div class="cx-th"><span>Dia</span><span>Entrou</span><span>Acumulado</span></div>';
+      dias.forEach(d => {
+        const v = R.porDia[d] || 0; acum = Math.round((acum + v) * 100) / 100;
+        const dt = toDate(d), aberto = caixaDia === d, ehHoje = d === hoje;
+        h += '<button class="cx-tr' + (aberto ? " open" : "") + (ehHoje ? " hoje" : "") + '" data-act="cx-dia" data-d="' + d + '" aria-expanded="' + aberto + '"><span class="cx-d"><b class="num">' + pad(dt.getDate()) + "</b><span>" + (ehHoje ? "hoje" : ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][dt.getDay()]) + '</span></span><span class="num cx-v">' + (v ? brl(v) : "—") + '</span><span class="num cx-a">' + brl(acum) + '<i style="width:' + (R.total ? Math.round(acum / R.total * 100) : 0) + '%"></i></span></button>';
+        if (aberto) { const l = R.es.filter(e => e.data === d); h += '<div class="cx-det">' + (l.length ? l.map(linhaEntrada).join("") : '<p class="r-empty">Nada neste dia ainda.</p>') + '<button class="btn btn-line btn-sm" data-act="nova-entrada" data-d="' + d + '">' + I.plus + "Anotar entrada neste dia</button></div>"; }
+      });
+      h += '<div class="cx-tf"><span>Total do mês</span><b class="num">' + brl(R.total) + "</b></div></div>";
+    }
+    h += "</div>";
+    if (R.qtd) {
+      const o = Object.entries(R.porOrigem).filter(([, v]) => v > 0);
+      h += '<div class="card-r"><div class="r-h"><b>De onde veio</b><span>' + esc(MESES_LONGO[mm - 1]) + "</span></div>" + o.map(([k, v]) =>
+        '<div class="cx-orig"><span class="cx-dot o-' + k + '"></span><span class="cx-o-t">' + ORIGENS[k] + '</span><b class="num">' + brl(v) + '</b><span class="cx-bar"><i class="o-' + k + '" style="width:' + Math.round(v / R.total * 100) + '%"></i></span></div>').join("") + "</div>";
+    }
+    h += '<div class="row cx-acts">' + (R.qtd ? '<button class="btn btn-ghost" data-act="cx-csv">' + I.download + "Baixar planilha</button>" : "") + '<button class="btn btn-dark" data-act="fechar-mes">' + I.lock + (fch ? "Fechamento" : "Fechar o mês") + "</button></div>";
+    const fs = fechamentos();
+    if (fs.length) {
+      h += '<div class="card-r"><div class="r-h"><b>' + I.lock + "Meses fechados</b></div>" + fs.map((f, i) => {
+        const ant = fs[i + 1] && fs[i + 1].mes === mesAdd(f.mes, -1) ? fs[i + 1] : null;
+        const pct = ant && ant.total ? Math.round((f.total - ant.total) / ant.total * 100) : null;
+        return '<button class="gs" data-act="cx-ir" data-k="' + f.mes + '"><span class="gs-t"><b>' + esc(nomeMes(f.mes).replace(/^./, s => s.toUpperCase())) + "</b><span>" + f.qtd + (f.qtd === 1 ? " entrada" : " entradas") + " · fechado em " + fmtDate(f.fechadoEm) + '</span></span><span class="cx-fs-v"><b class="num">' + brl(f.total) + "</b>" + (pct !== null ? '<span class="cx-pct ' + (pct >= 0 ? "up" : "down") + '">' + (pct >= 0 ? "▲ " : "▼ ") + Math.abs(pct) + "%</span>" : "") + "</span></button>";
+      }).join("") + "</div>";
+    }
+    return h + "</div>";
+  }
+  function fEntrada(id, dataIni) {
+    const e = id ? S.vendas[id] : null;
+    let forma = e ? e.forma || "dinheiro" : "dinheiro";
+    openSheet(e ? "Editar entrada" : "Anotar entrada",
+      (!e ? '<p class="cx-nota">' + I.checkCircle + "<span>Pagamentos que você registra nas clientes e vendas à vista já entram no caixa sozinhos. Anote aqui o que entrou por fora.</span></p>" : "") +
+      '<label class="field">Quanto entrou<input type="text" inputmode="decimal" id="fe-valor" class="big-money" value="' + (e ? moneyInput(e.valor) : "") + '" placeholder="R$ 0,00"></label>' +
+      '<span class="field-lbl">Como recebeu</span><div class="seg" role="group" id="fe-forma">' + Object.entries(FORMAS).map(([k, t]) => '<button type="button" data-f="' + k + '" aria-pressed="' + (forma === k) + '">' + t + "</button>").join("") + "</div>" +
+      '<label class="field">De quem ou do quê<span class="hint">Ex: Maria, venda de perfume, troco</span><input type="text" id="fe-desc" list="fe-nomes" value="' + esc(e ? e.descricao : "") + '" placeholder="Opcional"><datalist id="fe-nomes">' + clientes().map(c => '<option value="' + esc(c.nome) + '">').join("") + "</datalist></label>" +
+      dataHTML("fe-data", "Dia", e ? e.data : dataIni) +
+      '<p class="err" id="fe-err" hidden></p><button class="btn btn-green btn-block" id="fe-ok">' + I.check + "Salvar entrada</button>" +
+      (e ? '<div id="fe-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar entrada</button></div>" : ""),
+      sh => {
+        dataMount(sh, "fe-data"); if (!e) $("#fe-valor", sh).focus();
+        sh.querySelectorAll("#fe-forma button").forEach(b => b.onclick = () => { forma = b.dataset.f; sh.querySelectorAll("#fe-forma button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+        $("#fe-ok", sh).onclick = () => {
+          const valor = parseMoney($("#fe-valor", sh).value); if (!valor) return showErr(sh, "#fe-err", "Coloque quanto entrou.");
+          const data = $("#fe-data", sh).value || today();
+          put("vendas", id || uid(), { tipo: "caixa", valor, forma, descricao: $("#fe-desc", sh).value.trim(), data, criadoEm: e ? e.criadoEm || today() : today() });
+          closeSheet(); caixaMes = mesKey(data); caixaDia = data;
+          toast(fechamento(mesKey(data)) ? "Anotado. Esse mês já estava fechado: feche de novo." : "Entrada anotada: " + brl(valor));
+          if (tab !== "caixa") { tab = "caixa"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); }
+        };
+        if (e) $("#fe-del button", sh).onclick = () => askConfirm($("#fe-del", sh), "Apagar esta entrada?", "Apagar", () => { del("vendas", id); closeSheet(); toast("Entrada apagada"); });
+      });
+  }
+  function fFecharMes(mk) {
+    const R = resumoMes(mk), fch = fechamento(mk), ant = resumoMes(mesAdd(mk, -1));
+    const pct = ant.total ? Math.round((R.total - ant.total) / ant.total * 100) : null;
+    const ln = (t, v) => '<div class="ln"><span>' + t + '</span><b class="num">' + v + "</b></div>";
+    let b = '<div class="cx-hero mini"><span class="lbl">Total de ' + esc(MESES_LONGO[+mk.slice(5) - 1]) + '</span><div class="cx-total num">' + brl(R.total) + "</div>" + (pct !== null ? '<span class="cx-pct ' + (pct >= 0 ? "up" : "down") + '">' + (pct >= 0 ? "▲ " : "▼ ") + Math.abs(pct) + "% em relação a " + MESES_LONGO[+mesAdd(mk, -1).slice(5) - 1] + "</span>" : "") + "</div>";
+    b += '<div class="summary">' + Object.entries(R.porOrigem).filter(([, v]) => v).map(([k, v]) => ln(ORIGENS[k], brl(v))).join("") + ln("Entradas", R.qtd) + ln("Dias com entrada", R.dias) + (R.melhor ? ln("Melhor dia", fmtDate(R.melhor.data) + " · " + brl(R.melhor.valor)) : "") + "</div>";
+    if (Object.keys(R.porForma).length) b += '<div class="summary"><div class="ln"><span><b style="color:var(--ink)">Anotado à mão, por forma</b></span></div>' + Object.entries(R.porForma).map(([k, v]) => ln(FORMAS[k] || k, brl(v))).join("") + "</div>";
+    if (fch) b += '<p class="cx-nota">' + I.lock + "<span>Fechado em " + fmtDate(fch.fechadoEm) + " com " + brl(fch.total) + ".</span></p>";
+    b += '<button class="btn btn-dark btn-block" id="ff-ok">' + I.lock + (fch ? "Fechar de novo com " + brl(R.total) : "Fechar " + MESES_LONGO[+mk.slice(5) - 1]) + "</button>";
+    b += '<button class="btn btn-ghost btn-block" id="ff-wa">' + I.whats + "Mandar resumo no WhatsApp</button>";
+    if (fch) b += '<div id="ff-del"><button class="btn btn-line btn-block">Reabrir o mês</button></div>';
+    openSheet("Fechamento de " + MESES_LONGO[+mk.slice(5) - 1], b, sh => {
+      $("#ff-ok", sh).onclick = () => {
+        const dados = { tipo: "fechamento", mes: mk, total: R.total, qtd: R.qtd, porOrigem: R.porOrigem, porForma: R.porForma, fechadoEm: today() };
+        put("vendas", fch ? fch.id : uid(), dados); closeSheet(); toast(nomeMes(mk).replace(/^./, s => s.toUpperCase()) + " fechado: " + brl(R.total));
+      };
+      $("#ff-wa", sh).onclick = () => {
+        const txt = "*Caixa de " + nomeMes(mk) + "*\nTotal: " + brl(R.total) + "\n" + Object.entries(R.porOrigem).filter(([, v]) => v).map(([k, v]) => ORIGENS[k] + ": " + brl(v)).join("\n") + "\nEntradas: " + R.qtd + (pct !== null ? "\nEm relação ao mês anterior: " + (pct >= 0 ? "+" : "") + pct + "%" : "");
+        window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener");
+      };
+      if (fch) $("#ff-del button", sh).onclick = () => askConfirm($("#ff-del", sh), "Reabrir " + MESES_LONGO[+mk.slice(5) - 1] + "?", "Reabrir", () => { del("vendas", fch.id); closeSheet(); toast("Mês reaberto"); });
+    });
+  }
+  function baixarCsv(mk) {
+    const R = resumoMes(mk), es = R.es.slice().sort((a, b) => a.data.localeCompare(b.data));
+    let acum = 0; const q = (s) => '"' + String(s).replace(/"/g, '""') + '"', n = (v) => v.toFixed(2).replace(".", ",");
+    const linhas = [["Data", "De quem / do quê", "Origem", "Forma", "Valor", "Acumulado"].join(";")].concat(es.map(e => { acum += e.valor; return [fmtDate(e.data), q(e.titulo), q(ORIGENS[e.origem]), q(e.origem === "manual" ? FORMAS[e.forma] || "" : ""), n(e.valor), n(acum)].join(";"); }));
+    linhas.push(["", q("Total do mês"), "", "", n(R.total), ""].join(";"));
+    const blob = new Blob(["﻿" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "caixa-" + mk + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast("Planilha baixada. Abre no Excel ou no Planilhas.");
+  }
+
+  /* ---------- níveis das clientes ---------- */
+  const NIVEIS = [["bronze", "Bronze"], ["prata", "Prata"], ["ouro", "Ouro"], ["diamante", "Diamante"]];
+  const cfgReg = () => ofTipo("config-niveis")[0] || null;
+  const cfgNiveis = () => Object.assign({ base: "12m", prata: 500, ouro: 1500, diamante: 3000 }, cfgReg() || {});
+  function compradoCli(c, base) {
+    const lim = base === "12m" ? addMonths(today(), -12) : "";
+    return somaC((c.compras || []).filter(cp => !ehSaldoAnterior(cp) && (!lim || String(cp.data) >= lim)));
+  }
+  function nivel(c, cf) {
+    cf = cf || cfgNiveis();
+    const v = compradoCli(c, cf.base), lim = [0, cf.prata, cf.ouro, cf.diamante];
+    let k = v >= cf.diamante ? 3 : v >= cf.ouro ? 2 : v >= cf.prata ? 1 : 0;
+    const fixo = NIVEIS.findIndex(n => n[0] === c.nivelFixo); if (fixo >= 0) k = fixo;
+    return { k, id: NIVEIS[k][0], nome: NIVEIS[k][1], v, fixo: fixo >= 0, prox: k < 3 && fixo < 0 ? { nome: NIVEIS[k + 1][1], id: NIVEIS[k + 1][0], falta: lim[k + 1] - v, pct: Math.max(0, Math.min(100, Math.round((v - lim[k]) / Math.max(1, lim[k + 1] - lim[k]) * 100))) } : null };
+  }
+  const selo = (id, cls) => '<svg class="selo ' + (cls || "") + '" viewBox="0 0 32 32" aria-hidden="true"><use href="#nv-' + id + '"/></svg>';
+  const chipNivel = (n) => '<span class="nv nv-' + n.id + '">' + selo(n.id) + n.nome + "</span>";
+  function spriteNiveis() {
+    const star = (() => { const p = []; for (let i = 0; i < 10; i++) { const r = i % 2 ? 2.1 : 5, a = -Math.PI / 2 + i * Math.PI / 5; p.push((16 + r * Math.cos(a)).toFixed(2) + "," + (20 + r * Math.sin(a)).toFixed(2)); } return p.join(" "); })();
+    const med = (id, c1, c2, c3, rb1, rb2) => '<linearGradient id="g-' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset=".55" stop-color="' + c2 + '"/><stop offset="1" stop-color="' + c3 + '"/></linearGradient>' +
+      '<symbol id="nv-' + id + '" viewBox="0 0 32 32"><path d="M8.5 1.5h6l3.2 9.5h-6z" fill="' + rb1 + '"/><path d="M23.5 1.5h-6l-3.2 9.5h6z" fill="' + rb2 + '"/>' +
+      '<circle cx="16" cy="20" r="10.5" fill="url(#g-' + id + ')" stroke="' + c3 + '" stroke-width="1.2"/><circle cx="16" cy="20" r="7.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>' +
+      '<polygon points="' + star + '" fill="#fff" fill-opacity=".92"/><path d="M9 15.5a8 8 0 0 1 5-4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.3" stroke-linecap="round"/></symbol>';
+    const svg = '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>' +
+      med("bronze", "#f3b884", "#c77b3c", "#8a4a1c", "#7a5640", "#5c3d2b") + med("prata", "#ffffff", "#c9ced6", "#7d8694", "#4b5d7a", "#34445e") + med("ouro", "#fff1a8", "#f2c230", "#b07d0a", "#c2185b", "#8e1445") +
+      '<linearGradient id="g-diamante" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6fbff"/><stop offset=".45" stop-color="#7fd6f5"/><stop offset="1" stop-color="#3b6fe0"/></linearGradient>' +
+      '<symbol id="nv-diamante" viewBox="0 0 32 32"><path d="M9 5h14l7 8.5L16 30 2 13.5z" fill="url(#g-diamante)" stroke="#2c58b8" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<path d="M2 13.5h28M9 5l4 8.5L16 5l3 8.5L23 5M13 13.5 16 30l3-16.5" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1" stroke-linejoin="round"/><path d="M9 5l4 8.5H2z" fill="#fff" fill-opacity=".35"/>' +
+      '<path d="M27 1.5v4M25 3.5h4" stroke="#7fd6f5" stroke-width="1.4" stroke-linecap="round" fill="none"/></symbol></defs></svg>';
+    document.body.insertAdjacentHTML("afterbegin", svg);
+  }
+  function cardNiveis(all, cf) {
+    const cont = [0, 0, 0, 0]; all.forEach(c => cont[nivel(c, cf).k]++);
+    return '<section class="nv-card"><div class="r-h"><b>Níveis das clientes</b><button class="nv-cfg" data-act="cfg-niveis">' + I.pencil + "Ajustar</button></div><div class=\"nv-grid\">" +
+      NIVEIS.slice().reverse().map(([id, nome]) => { const k = NIVEIS.findIndex(n => n[0] === id);
+        return '<button class="nv-tile nv-' + id + '" data-act="nv-filtro" data-k="' + id + '" aria-pressed="' + (nivelFiltro === id) + '">' + selo(id, "lg") + '<b class="num">' + cont[k] + "</b><span>" + nome + "</span></button>"; }).join("") + "</div></section>";
+  }
+  function fNiveis() {
+    const cf = cfgNiveis(); let base = cf.base;
+    const inp = (id, nome, v, txt) => '<label class="nv-inp">' + selo(id, "lg") + '<span><b>' + nome + '</b><small>' + txt + '</small></span><input type="text" inputmode="decimal" id="fn-' + id + '" value="' + moneyInput(v) + '"></label>';
+    openSheet("Níveis das clientes",
+      '<p style="color:var(--ink-2)">O nível de cada cliente sobe sozinho conforme o valor que ela compra. Toda cliente começa no Bronze.</p>' +
+      '<span class="field-lbl">Contar as compras</span><div class="seg" role="group" id="fn-base"><button type="button" data-b="12m" aria-pressed="' + (base === "12m") + '">Dos últimos 12 meses</button><button type="button" data-b="tudo" aria-pressed="' + (base === "tudo") + '">Desde sempre</button></div>' +
+      '<div class="nv-inps"><div class="nv-inp">' + selo("bronze", "lg") + "<span><b>Bronze</b><small>Toda cliente começa aqui</small></span></div>" + inp("prata", "Prata", cf.prata, "A partir de") + inp("ouro", "Ouro", cf.ouro, "A partir de") + inp("diamante", "Diamante", cf.diamante, "A partir de") + "</div>" +
+      '<p class="err" id="fn-err" hidden></p><button class="btn btn-primary btn-block" id="fn-ok">' + I.check + "Salvar níveis</button>",
+      sh => {
+        sh.querySelectorAll("#fn-base button").forEach(b => b.onclick = () => { base = b.dataset.b; sh.querySelectorAll("#fn-base button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+        $("#fn-ok", sh).onclick = () => {
+          const p = parseMoney($("#fn-prata", sh).value), o = parseMoney($("#fn-ouro", sh).value), d = parseMoney($("#fn-diamante", sh).value);
+          if (!(p > 0 && o > p && d > o)) return showErr(sh, "#fn-err", "Os valores precisam subir: Prata menor que Ouro, e Ouro menor que Diamante.");
+          const r = cfgReg(); put("vendas", r ? r.id : uid(), { tipo: "config-niveis", base, prata: p, ouro: o, diamante: d });
+          closeSheet(); toast("Níveis atualizados");
+        };
+      });
+  }
+  function fNivelCliente(id) {
+    const c = S.clientes[id]; if (!c) return;
+    const auto = nivel(Object.assign({}, c, { nivelFixo: "" }));
+    openSheet("Nível de " + String(c.nome).split(" ")[0],
+      '<p style="color:var(--ink-2)">Pelo que ela comprou, o nível dela é <b>' + auto.nome + "</b>. Se quiser, escolha outro nível só para ela.</p>" +
+      '<div class="nv-pick"><button data-n="" aria-pressed="' + !c.nivelFixo + '"><span class="nv-auto">' + I.chart + "</span><b>Automático</b><small>" + auto.nome + "</small></button>" +
+      NIVEIS.map(([k, t]) => '<button data-n="' + k + '" aria-pressed="' + (c.nivelFixo === k) + '">' + selo(k, "lg") + "<b>" + t + "</b><small>Fixo</small></button>").join("") + "</div>",
+      sh => sh.querySelectorAll(".nv-pick button").forEach(b => b.onclick = () => {
+        const v = Object.assign({}, S.clientes[id], { nivelFixo: b.dataset.n }); if (!b.dataset.n) delete v.nivelFixo;
+        put("clientes", id, v); toast(b.dataset.n ? "Nível fixo: " + NIVEIS.find(n => n[0] === b.dataset.n)[1] : "Nível automático"); verCliente(id);
+      }));
+  }
+  function blocoNivel(c) {
+    const cf = cfgNiveis(), n = nivel(c, cf);
+    return '<div class="nv-bloco nv-' + n.id + '">' + selo(n.id, "xl") + '<div class="nv-b-t"><span class="lbl">Cliente</span><b>' + n.nome + (n.fixo ? ' <small>(fixo)</small>' : "") + "</b><span>Comprou " + brl(n.v) + (cf.base === "12m" ? " nos últimos 12 meses" : " desde sempre") + "</span>" +
+      (n.prox ? '<div class="nv-prog"><i style="width:' + n.pct + '%"></i></div><span class="nv-falta">Faltam <b class="num">' + brl(n.prox.falta) + "</b> para " + n.prox.nome + "</span>" : n.k === 3 && !n.fixo ? '<span class="nv-falta">Nível mais alto!</span>' : "") +
+      '</div><button class="nv-cfg" data-act="nivel-cliente" data-id="' + esc(c.id) + '">Mudar</button></div>';
+  }
+
+  /* ---------- inadimplência ---------- */
+  const inadimplentes = () => ofTipo("inadimplente").sort((a, b) => String(a.desde || "").localeCompare(String(b.desde || "")));
+  const atrasado = (c) => c ? somaC(abertas(c).filter(x => x.parcela.vence < today()).map(x => x.parcela)) : 0;
+  const saldoInad = (r) => r.doApp ? atrasado(S.clientes[r.clienteId]) : Math.max(0, Math.round(((Number(r.valor) || 0) - somaC(r.pagamentos || [])) * 100) / 100);
+  const inadAbertos = () => inadimplentes().filter(r => !r.quitado);
+  const inadDoCliente = (id) => inadAbertos().find(r => r.clienteId === id) || null;
+  const msgCobrar = (r) => "Oi, " + String(r.nome || "").split(" ")[0] + "! Tudo bem? Passando para lembrar do valor de " + brl(saldoInad(r)) + " que ficou em aberto comigo. Quando puder, me avisa como fica melhor para você. Obrigada! " + NOME;
+  function vInad() {
+    const ab = inadAbertos(), qt = inadimplentes().filter(r => r.quitado).sort((a, b) => String(b.quitadoEm).localeCompare(String(a.quitadoEm)));
+    const tot = somaC(ab, saldoInad);
+    let h = '<div class="total-card inad-tot"><div><div class="lbl">Total em atraso</div><div class="v num">' + brl(tot) + '</div></div><div style="text-align:right"><div class="lbl">Pessoas</div><div class="v num" style="font-size:1.3rem">' + ab.length + "</div></div></div>";
+    h += '<button class="btn btn-primary btn-block" data-act="nova-inad">' + I.plus + "Cadastrar inadimplente</button>";
+    const ligadas = new Set(ab.map(r => r.clienteId).filter(Boolean));
+    const sug = clientes().filter(c => !ligadas.has(c.id)).map(c => { const at = abertas(c).filter(x => x.parcela.vence < today()); return { c, v: atrasado(c), d: at.length ? -daysUntil(at[0].parcela.vence) : 0 }; }).filter(x => x.v > 0 && x.d >= 30).sort((a, b) => b.d - a.d);
+    if (sug.length) h += '<div class="card-r inad-sug"><div class="r-h"><b>' + I.clock + "Atrasadas há mais de 30 dias</b><span>no app</span></div>" + sug.slice(0, 6).map(x =>
+      '<div class="inad-s">' + avatarC(x.c) + '<span class="gs-t"><b>' + codTag(x.c) + esc(x.c.nome) + "</b><span>" + brl(x.v) + " · há " + x.d + ' dias</span></span><button class="btn btn-line btn-sm" data-act="inad-do-app" data-id="' + esc(x.c.id) + '">Pôr na lista</button></div>').join("") + "</div>";
+    h += '<div class="pills" role="group">' + [["abertos", "Devendo · " + ab.length], ["quitados", "Quitados · " + qt.length]].map(([k, t]) => '<button class="pill" data-act="inad-filtro" data-k="' + k + '" aria-pressed="' + (inadFiltro === k) + '">' + t + "</button>").join("") + "</div>";
+    const l = inadFiltro === "quitados" ? qt : ab;
+    if (!l.length) h += '<div class="empty"><div class="ill">' + I.checkCircle + "</div><b>" + (inadFiltro === "quitados" ? "Ninguém quitou ainda" : "Ninguém na lista") + "</b><p>" + (inadFiltro === "quitados" ? "Quando alguém pagar tudo, aparece aqui." : "Cadastre quem está devendo, com o número, o nome e o valor. O app ajuda a cobrar pelo WhatsApp.") + "</p></div>";
+    h += '<div class="list">' + l.map(r => {
+      const s = saldoInad(r), dias = r.desde ? -daysUntil(r.desde) : null, c = r.clienteId ? S.clientes[r.clienteId] : null, w = !r.quitado && s > 0 ? linkWhats(r.telefone || (c && c.telefone), msgCobrar(r)) : "";
+      return '<article class="inad' + (r.quitado ? " ok" : "") + '"><button class="inad-main" data-act="editar-inad" data-id="' + esc(r.id) + '">' + (c ? avatarC(c) : avatar(r.nome)) + '<span class="inad-t"><b>' + (r.codigo ? '<span class="cod num">Nº ' + esc(r.codigo) + "</span>" : "") + esc(r.nome || "Sem nome") + "</b>" +
+        (r.telefone ? '<span class="tel">' + I.phone + esc(r.telefone) + "</span>" : "") + '<span class="tags">' + (r.quitado ? '<span class="chip green">Quitado ' + fmtNice(r.quitadoEm) + "</span>" : dias !== null ? '<span class="chip ' + (dias >= 60 ? "red" : "amber") + '">Desde ' + fmtDate(r.desde) + (dias > 0 ? " · " + dias + " dias" : "") + "</span>" : "") + (r.doApp ? '<span class="chip plum">Parcelas do app</span>' : "") + (c ? chipNivel(nivel(c)) : "") + "</span>" + (r.obs ? '<span class="inad-obs">' + esc(r.obs) + "</span>" : "") + '</span><span class="inad-v"><span>' + (r.quitado ? "Era" : "Deve") + '</span><b class="num">' + brl(r.quitado ? r.valor || 0 : s) + "</b></span></button>" +
+        (r.quitado ? "" : '<div class="row inad-acts">' + (w ? '<a class="btn btn-ghost" href="' + esc(w) + '" target="_blank" rel="noopener">' + I.whats + "Cobrar</a>" : "") + (s > 0 ? '<button class="btn btn-green" data-act="recebi-inad" data-id="' + esc(r.id) + '">' + I.cash + "Recebi</button>" : '<button class="btn btn-green" data-act="quitar-inad" data-id="' + esc(r.id) + '">' + I.check + "Está em dia, tirar</button>") + "</div>") + "</article>";
+    }).join("") + "</div>";
+    return h;
+  }
+  function fInad(id, pre) {
+    const r = id ? S.vendas[id] : null, v = Object.assign({ clienteId: "", codigo: "", nome: "", telefone: "", valor: 0, desde: today(), obs: "", doApp: false }, pre || {}, r || {});
+    let cid = v.clienteId;
+    const pags = r ? (r.pagamentos || []) : [];
+    openSheet(r ? "Inadimplente" : "Cadastrar inadimplente",
+      '<label class="field">Procurar cliente cadastrada<span class="hint">Escolha para preencher sozinho. Ou digite abaixo, se ela não for cadastrada.</span><span class="search in-sheet">' + I.search + '<input type="search" id="fi-busca" placeholder="Nome, Nº ou telefone" autocomplete="off"></span></label><div id="fi-sug" class="fi-sug"></div>' +
+      '<div id="fi-lig" class="fi-lig" hidden></div>' +
+      '<div class="row"><label class="field" style="flex:0 0 34%">Nº cadastro<input type="text" inputmode="numeric" id="fi-cod" value="' + esc(v.codigo) + '" placeholder="Nº"></label><label class="field">Nome<input type="text" id="fi-nome" value="' + esc(v.nome) + '" placeholder="Nome da pessoa"></label></div>' +
+      '<label class="field">Telefone / WhatsApp<input type="tel" inputmode="tel" id="fi-tel" value="' + esc(v.telefone) + '" placeholder="(00) 00000-0000"></label>' +
+      '<label class="check" id="fi-app-w" hidden><input type="checkbox" id="fi-app"' + (v.doApp ? " checked" : "") + '><span id="fi-app-t"></span></label>' +
+      '<div class="row" id="fi-vw"><label class="field">Valor devido<input type="text" inputmode="decimal" id="fi-valor" value="' + moneyInput(v.valor) + '" placeholder="R$ 0,00"></label><label class="field">Devendo desde<input type="date" id="fi-desde" value="' + esc(v.desde || "") + '"></label></div>' +
+      '<label class="field">Observação<input type="text" id="fi-obs" value="' + esc(v.obs) + '" placeholder="Ex: combinou pagar dia 10"></label>' +
+      (pags.length ? '<div class="summary"><div class="ln"><span><b style="color:var(--ink)">Já recebido</b></span><b class="num">' + brl(somaC(pags)) + "</b></div>" + pags.map((p, k) => '<div class="ln"><span>' + fmtDate(p.data) + '</span><span class="num">' + brl(p.valor) + ' <button class="lnk" data-pg="' + k + '">desfazer</button></span></div>').join("") + "</div>" : "") +
+      '<p class="err" id="fi-err" hidden></p><button class="btn btn-primary btn-block" id="fi-ok">' + I.check + "Salvar</button>" +
+      (r ? '<div id="fi-del"><button class="btn btn-line btn-block">' + I.trash + "Tirar da lista</button></div>" : ""),
+      sh => {
+        const sugBox = $("#fi-sug", sh);
+        const ligar = (c) => {
+          cid = c ? c.id : ""; const lig = $("#fi-lig", sh), at = c ? atrasado(c) : 0;
+          lig.hidden = !c; if (c) lig.innerHTML = avatarC(c) + '<span class="gs-t"><b>' + codTag(c) + esc(c.nome) + "</b><span>Cliente cadastrada" + (at ? " · " + brl(at) + " atrasado no app" : "") + '</span></span><button type="button" class="lnk" id="fi-solta">trocar</button>';
+          if (c) $("#fi-solta", sh).onclick = () => { ligar(null); $("#fi-busca", sh).focus(); };
+          $("#fi-app-w", sh).hidden = !(c && at > 0);
+          if (c && at > 0) $("#fi-app-t", sh).textContent = "Usar as parcelas atrasadas do app (" + brl(at) + "). O valor se atualiza sozinho quando ela pagar.";
+          if (!(c && at > 0)) $("#fi-app", sh).checked = false;
+          $("#fi-vw", sh).hidden = $("#fi-app", sh).checked;
+        };
+        $("#fi-app", sh).onchange = () => { $("#fi-vw", sh).hidden = $("#fi-app", sh).checked; };
+        $("#fi-busca", sh).oninput = (e) => {
+          const t = norm(e.target.value); if (t.length < 1) { sugBox.innerHTML = ""; return; }
+          const l = clientes().filter(c => norm(c.nome + " " + (c.codigo || "") + " " + (c.telefone || "")).includes(t)).slice(0, 5);
+          sugBox.innerHTML = l.length ? l.map(c => '<button type="button" data-id="' + esc(c.id) + '">' + avatarC(c) + '<span class="gs-t"><b>' + codTag(c) + esc(c.nome) + "</b><span>" + esc(c.telefone || "sem telefone") + "</span></span></button>").join("") : '<p class="r-empty">Nenhuma cliente com esse nome. Preencha abaixo.</p>';
+          sugBox.querySelectorAll("button").forEach(b => b.onclick = () => {
+            const c = S.clientes[b.dataset.id] ? Object.assign({ id: b.dataset.id }, S.clientes[b.dataset.id]) : null; if (!c) return;
+            $("#fi-cod", sh).value = c.codigo || ""; $("#fi-nome", sh).value = c.nome || ""; $("#fi-tel", sh).value = c.telefone || "";
+            sugBox.innerHTML = ""; $("#fi-busca", sh).value = ""; ligar(c);
+          });
+        };
+        ligar(cid && S.clientes[cid] ? Object.assign({ id: cid }, S.clientes[cid]) : null);
+        if (v.doApp && cid) { $("#fi-app", sh).checked = true; $("#fi-vw", sh).hidden = true; }
+        sh.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => {
+          const nr = Object.assign({}, S.vendas[id]); nr.pagamentos = (nr.pagamentos || []).filter((x, k) => k !== +b.dataset.pg); nr.quitado = false; nr.quitadoEm = "";
+          put("vendas", id, nr); toast("Pagamento desfeito"); fInad(id);
+        });
+        $("#fi-ok", sh).onclick = () => {
+          const nome = $("#fi-nome", sh).value.trim(), doApp = !!(cid && $("#fi-app", sh).checked), valor = parseMoney($("#fi-valor", sh).value);
+          if (!nome) return showErr(sh, "#fi-err", "Coloque o nome da pessoa.");
+          if (!doApp && !valor) return showErr(sh, "#fi-err", "Coloque o valor devido.");
+          let desde = $("#fi-desde", sh).value;
+          if (doApp) { const at = abertas(S.clientes[cid]).filter(x => x.parcela.vence < today()); desde = at.length ? at[0].parcela.vence : desde; }
+          const novo = Object.assign({ pagamentos: [], quitado: false, quitadoEm: "", criadoEm: today() }, r || {}, { tipo: "inadimplente", clienteId: cid || "", codigo: $("#fi-cod", sh).value.trim(), nome, telefone: $("#fi-tel", sh).value.trim(), valor: doApp ? atrasado(S.clientes[cid]) : valor, desde, obs: $("#fi-obs", sh).value.trim(), doApp });
+          if (!doApp && novo.quitado && saldoInad(novo) > 0) { novo.quitado = false; novo.quitadoEm = ""; }
+          put("vendas", id || uid(), novo); closeSheet(); inadFiltro = "abertos"; toast(r ? "Salvo" : nome.split(" ")[0] + " entrou na lista");
+          if (tab !== "clientes" || cliAba !== "inad") { tab = "clientes"; cliAba = "inad"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); }
+        };
+        if (r) $("#fi-del button", sh).onclick = () => askConfirm($("#fi-del", sh), "Tirar " + (r.nome || "esta pessoa") + " da lista? O que ela já pagou sai do caixa.", "Tirar", () => { del("vendas", id); closeSheet(); toast("Tirado da lista"); });
+      });
+  }
+  function fRecebiInad(id) {
+    const r = S.vendas[id]; if (!r) return;
+    if (r.doApp && r.clienteId && S.clientes[r.clienteId]) return fReceber(r.clienteId);
+    const s = saldoInad(r);
+    openSheet("Recebi de " + String(r.nome).split(" ")[0],
+      '<div class="total-card inad-tot"><div><div class="lbl">' + esc(r.nome) + ' deve</div><div class="v num">' + brl(s) + "</div></div></div>" +
+      '<label class="field">Quanto recebeu<input type="text" inputmode="decimal" id="ri-valor" placeholder="R$ 0,00"></label>' +
+      '<div class="quick-vals"><button type="button" class="btn btn-line btn-sm" data-v="' + s + '">Tudo ' + brl(s) + "</button></div>" + dataHTML("ri-data", "Dia em que recebeu") +
+      '<p class="cx-nota">' + I.checkCircle + "<span>Entra sozinho no caixa do dia.</span></p>" +
+      '<p class="err" id="ri-err" hidden></p><button class="btn btn-green btn-block" id="ri-ok">' + I.check + "Salvar</button>",
+      sh => {
+        dataMount(sh, "ri-data"); $("#ri-valor", sh).focus();
+        sh.querySelectorAll(".quick-vals button").forEach(b => b.onclick = () => { $("#ri-valor", sh).value = moneyInput(+b.dataset.v); });
+        $("#ri-ok", sh).onclick = () => {
+          const v = parseMoney($("#ri-valor", sh).value); if (!v) return showErr(sh, "#ri-err", "Coloque quanto recebeu.");
+          if (v > s + 0.001) return showErr(sh, "#ri-err", "Ela deve só " + brl(s) + ". Confira o valor.");
+          const data = $("#ri-data", sh).value || today(), nr = Object.assign({}, r); nr.pagamentos = (r.pagamentos || []).concat([{ data, valor: v }]);
+          const falta = saldoInad(nr); if (falta <= 0) { nr.quitado = true; nr.quitadoEm = data; }
+          put("vendas", id, nr); closeSheet(); toast(falta > 0 ? "Recebido. Ainda deve " + brl(falta) : r.nome.split(" ")[0] + " quitou tudo!");
+        };
       });
   }
 
@@ -1044,6 +1400,8 @@
     if (c.aniversario) { const d = diasAniv(c.aniversario), w = linkParabens(c);
       b += '<div class="bday-line' + (d === 0 ? " today" : "") + '">' + I.cake + "<span>Aniversário em <b>" + fmtAniv(c.aniversario) + "</b>" + (d === 0 ? " · é hoje!" : d <= 7 ? " · " + (d === 1 ? "amanhã" : "em " + d + " dias") : "") + "</span>" +
         (w && d <= 7 ? '<a class="btn btn-green" href="' + esc(w) + '" target="_blank" rel="noopener">' + I.whats + "Parabéns</a>" : "") + "</div>"; }
+    b += blocoNivel(Object.assign({ id }, c));
+    { const ind = inadDoCliente(id); if (ind) b += '<button class="inad-aviso" data-act="editar-inad" data-id="' + esc(ind.id) + '">' + I.alert + "<span><b>Está na lista de inadimplência</b><span>Deve " + brl(saldoInad(ind)) + (ind.desde ? " desde " + fmtDate(ind.desde) : "") + "</span></span>" + I.chev + "</button>"; }
     if (c.telefone) b += '<p style="color:var(--ink-2);font-weight:600">' + I.phone.replace("<svg", '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"') + '<span style="user-select:all">' + esc(c.telefone) + "</span></p>";
     if (devido(c) > 0) b += '<button class="btn btn-green btn-block btn-pay" data-act="receber" data-id="' + esc(id) + '">' + I.cash + "Registrar pagamento</button>";
     b += '<div class="row"><button class="btn btn-primary" data-act="nova-compra" data-id="' + esc(id) + '">' + I.plus + 'Nova compra</button><button class="btn btn-ghost" data-act="editar-cliente" data-id="' + esc(id) + '">' + I.pencil + "Editar</button></div>";
@@ -1215,7 +1573,10 @@
     openSheet("Menu",
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
+      '<button class="btn btn-ghost btn-block" data-act="go" data-tab="caixa">' + I.wallet + "Caixa do dia e fechamento</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="relatorios">' + I.chart + "Relatórios</button>" +
+      '<button class="btn btn-ghost btn-block" data-act="ver-inad">' + I.alert + "Inadimplência</button>" +
+      '<button class="btn btn-ghost btn-block" data-act="cfg-niveis">' + I.trophy + "Níveis das clientes</button>" +
       '<button class="btn btn-ghost btn-block" data-act="ler-foto">' + I.camera + "Preencher por foto</button>" +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
@@ -1327,6 +1688,24 @@
       case "novo-gasto": fGasto({}); break;
       case "editar-gasto": fGasto(Object.assign({ id }, S.vendas[id])); break;
       case "editar-ciclo": fCiclo(id); break;
+      case "nova-entrada": fEntrada(null, b.dataset.d); break;
+      case "editar-entrada": fEntrada(id); break;
+      case "cx-mes": caixaMes = mesAdd(caixaMes, +b.dataset.k); caixaDia = ""; render(); break;
+      case "cx-ir": caixaMes = b.dataset.k; caixaDia = ""; render(); window.scrollTo(0, 0); break;
+      case "cx-dia": caixaDia = caixaDia === b.dataset.d ? "" : b.dataset.d; render(); break;
+      case "cx-csv": baixarCsv(caixaMes); break;
+      case "fechar-mes": fFecharMes(caixaMes); break;
+      case "cli-aba": cliAba = b.dataset.k; busca = ""; render(); break;
+      case "ver-inad": closeSheet(); tab = "clientes"; cliAba = "inad"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
+      case "nv-filtro": nivelFiltro = nivelFiltro === b.dataset.k ? "" : b.dataset.k; render(); break;
+      case "cfg-niveis": fNiveis(); break;
+      case "nivel-cliente": fNivelCliente(id); break;
+      case "nova-inad": fInad(null); break;
+      case "editar-inad": fInad(id); break;
+      case "inad-do-app": { const c = S.clientes[id]; if (c) fInad(null, { clienteId: id, codigo: c.codigo || "", nome: c.nome, telefone: c.telefone || "", doApp: true }); break; }
+      case "recebi-inad": fRecebiInad(id); break;
+      case "quitar-inad": { const r = S.vendas[id]; if (r) { put("vendas", id, Object.assign({}, r, { quitado: true, quitadoEm: today() })); toast("Tirado da lista. Está em dia!"); } break; }
+      case "inad-filtro": inadFiltro = b.dataset.k; render(); break;
     }
   });
   document.addEventListener("change", e => {
@@ -1379,6 +1758,7 @@
       if (!session && user) { user = null; COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
     });
   }
+  spriteNiveis();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   boot();
 })();
