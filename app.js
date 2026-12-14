@@ -697,7 +697,7 @@
   const mesAdd = (mk, k) => { const [y, m] = mk.split("-").map(Number); const d = new Date(y, m - 1 + k, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
   const FORMAS = { dinheiro: "Dinheiro", pix: "Pix", cartao: "Cartão", outro: "Outro" };
   const ORIGENS = { manual: "Anotado à mão", cliente: "Pagamentos de clientes", venda: "Vendas à vista", inad: "Inadimplência recebida" };
-  let caixaMes = mesKey(today()), caixaDia = "", cliAba = "todas", nivelFiltro = "", inadFiltro = "abertos";
+  let sugTodas = false, caixaMes = mesKey(today()), caixaDia = "", cliAba = "todas", nivelFiltro = "", inadFiltro = "abertos";
   function linkWhats(tel, msg) {
     const dig = String(tel || "").replace(/\D/g, ""); if (dig.length < 10) return "";
     return "https://wa.me/" + (dig.length <= 11 ? "55" + dig : dig) + "?text=" + encodeURIComponent(msg);
@@ -850,7 +850,7 @@
   /* ---------- níveis das clientes ---------- */
   const NIVEIS = [["bronze", "Bronze"], ["prata", "Prata"], ["ouro", "Ouro"], ["diamante", "Diamante"]];
   const cfgReg = () => ofTipo("config-niveis")[0] || null;
-  const cfgNiveis = () => Object.assign({ base: "12m", prata: 500, ouro: 1500, diamante: 3000, pontual: true, carencia: 3 }, cfgReg() || {});
+  const cfgNiveis = () => Object.assign({ base: "12m", prata: 500, ouro: 1500, diamante: 3000, pontual: true, carencia: 3, modo: "manual" }, cfgReg() || {});
   // Pontualidade: parcelas pagas até a data combinada (com alguns dias de tolerância). Compras à vista não contam.
   function pontualidade(c, cf, id) {
     const lim = cf.base === "12m" ? addMonths(today(), -12) : "", tol = Math.max(0, Number(cf.carencia) || 0);
@@ -877,8 +877,16 @@
     const lim = base === "12m" ? addMonths(today(), -12) : "";
     return somaC((c.compras || []).filter(cp => !ehSaldoAnterior(cp) && (!lim || String(cp.data) >= lim)));
   }
+  // Modo "manual": ela escolhe o nível e o app só sugere (pedido do Ozório). Modo "auto": o app decide.
   function nivel(c, cf) {
     cf = cf || cfgNiveis();
+    const calc = nivelCalc(cf.modo === "manual" ? Object.assign({}, c, { nivelFixo: "" }) : c, cf);
+    if (cf.modo !== "manual") return calc;
+    const k = Math.max(0, NIVEIS.findIndex(n => n[0] === c.nivelFixo));
+    const sug = calc.k !== k && c.nivelIgnorado !== calc.id ? calc : null;
+    return Object.assign({}, calc, { k, id: NIVEIS[k][0], nome: NIVEIS[k][1], manual: true, escolhido: !!c.nivelFixo, fixo: false, prox: null, sug, sobe: sug ? sug.k > k : false });
+  }
+  function nivelCalc(c, cf) {
     const v = compradoCli(c, cf.base), lim = [0, cf.prata, cf.ouro, cf.diamante];
     const k0 = v >= cf.diamante ? 3 : v >= cf.ouro ? 2 : v >= cf.prata ? 1 : 0;
     const pont = pontualidade(c, cf, c.id);
@@ -902,50 +910,84 @@
       '<path d="M27 1.5v4M25 3.5h4" stroke="#7fd6f5" stroke-width="1.4" stroke-linecap="round" fill="none"/></symbol></defs></svg>';
     document.body.insertAdjacentHTML("afterbegin", svg);
   }
+  function motivoSug(n) {
+    const p = n.pont || {}, partes = [];
+    partes.push("comprou " + brl(n.v));
+    if (p.ajuste > 0) partes.push("paga em dia");
+    else if (p.ajuste < 0) partes.push(p.diasAtraso > 0 ? "atrasada há " + p.diasAtraso + " dias" : "atrasa muitas parcelas");
+    return partes.join(" e ");
+  }
+  function cardSugestoes(all, cf) {
+    const l = all.map(c => ({ c, n: nivel(c, cf) })).filter(x => x.n.sug).sort((a, b) => (b.n.sobe - a.n.sobe) || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
+    if (!l.length) return "";
+    const lim = 5;
+    return '<section class="card-r nv-sug"><div class="r-h"><b>' + I.trophy + "Sugestões de nível</b><span>" + l.length + (l.length === 1 ? " cliente" : " clientes") + "</span></div>" +
+      l.slice(0, sugTodas ? 999 : lim).map(({ c, n }) => '<div class="nv-sg"><button class="nv-sg-who" data-act="ver-cliente" data-id="' + esc(c.id) + '"><span class="nv-sg-sel">' + selo(n.id, "lg") + '<span class="nv-sg-arr ' + (n.sobe ? "up" : "down") + '">' + (n.sobe ? "▲" : "▼") + "</span>" + selo(n.sug.id, "lg") + '</span><span class="gs-t"><b>' + esc(c.nome) + "</b><span>" + (n.sobe ? "Subir" : "Descer") + " para <b>" + n.sug.nome + "</b>: " + esc(motivoSug(n.sug)) + "</span></span></button>" +
+        '<div class="nv-sg-acts"><button class="btn btn-sm ' + (n.sobe ? "btn-green" : "btn-dark") + '" data-act="nv-aceitar" data-id="' + esc(c.id) + '">' + (n.sobe ? "Subir" : "Descer") + '</button><button class="lnk" data-act="nv-ignorar" data-id="' + esc(c.id) + '">deixar como está</button></div></div>').join("") +
+      (l.length > lim && !sugTodas ? '<button class="btn btn-line btn-sm" data-act="nv-sug-todas">Ver todas as ' + l.length + "</button>" : "") +
+      (l.length > 1 ? '<div id="nv-all"><button class="btn btn-ghost btn-block btn-sm" data-act="nv-aceitar-todas">' + I.check + "Aceitar todas as sugestões</button></div>" : "") + "</section>";
+  }
+  function aplicarNivel(id, nid) {
+    const v = Object.assign({}, S.clientes[id], { nivelFixo: nid }); delete v.nivelIgnorado; put("clientes", id, v);
+  }
   function cardNiveis(all, cf) {
     const cont = [0, 0, 0, 0]; all.forEach(c => cont[nivel(c, cf).k]++);
-    return '<section class="nv-card"><div class="r-h"><b>Níveis das clientes</b><button class="nv-cfg" data-act="cfg-niveis">' + I.pencil + "Ajustar</button></div><div class=\"nv-grid\">" +
+    return cardSugestoes(all, cf) + '<section class="nv-card"><div class="r-h"><b>Níveis das clientes</b><button class="nv-cfg" data-act="cfg-niveis">' + I.pencil + "Ajustar</button></div><div class=\"nv-grid\">" +
       NIVEIS.slice().reverse().map(([id, nome]) => { const k = NIVEIS.findIndex(n => n[0] === id);
         return '<button class="nv-tile nv-' + id + '" data-act="nv-filtro" data-k="' + id + '" aria-pressed="' + (nivelFiltro === id) + '">' + selo(id, "lg") + '<b class="num">' + cont[k] + "</b><span>" + nome + "</span></button>"; }).join("") + "</div></section>";
   }
   function fNiveis() {
-    const cf = cfgNiveis(); let base = cf.base;
+    const cf = cfgNiveis(); let base = cf.base, modo = cf.modo;
     const inp = (id, nome, v, txt) => '<label class="nv-inp">' + selo(id, "lg") + '<span><b>' + nome + '</b><small>' + txt + '</small></span><input type="text" inputmode="decimal" id="fn-' + id + '" value="' + moneyInput(v) + '"></label>';
     openSheet("Níveis das clientes",
-      '<p style="color:var(--ink-2)">O nível de cada cliente sobe sozinho conforme o valor que ela compra. Quem paga em dia sobe, e quem atrasa cai. Toda cliente começa no Bronze.</p>' +
+      '<p style="color:var(--ink-2)">Você escolhe o nível de cada cliente, e o app sugere quem subir ou descer pelo valor que ela compra e se paga em dia. Estas regras valem para as sugestões.</p>' +
+      '<span class="field-lbl">Quem escolhe o nível</span><div class="seg" role="group" id="fn-modo"><button type="button" data-m="manual" aria-pressed="' + (modo === "manual") + '">Eu escolho, o app sugere</button><button type="button" data-m="auto" aria-pressed="' + (modo === "auto") + '">O app decide</button></div>' +
       '<span class="field-lbl">Contar as compras</span><div class="seg" role="group" id="fn-base"><button type="button" data-b="12m" aria-pressed="' + (base === "12m") + '">Dos últimos 12 meses</button><button type="button" data-b="tudo" aria-pressed="' + (base === "tudo") + '">Desde sempre</button></div>' +
       '<div class="nv-inps"><div class="nv-inp">' + selo("bronze", "lg") + "<span><b>Bronze</b><small>Toda cliente começa aqui</small></span></div>" + inp("prata", "Prata", cf.prata, "A partir de") + inp("ouro", "Ouro", cf.ouro, "A partir de") + inp("diamante", "Diamante", cf.diamante, "A partir de") + "</div>" +
       '<label class="check"><input type="checkbox" id="fn-pont"' + (cf.pontual !== false ? " checked" : "") + '><span><b>Contar a pontualidade</b><br>Pagou 90% das parcelas em dia (mínimo de 3): sobe 1 nível.<br>Tem parcela atrasada agora, ou atrasou mais de 30% das parcelas: cai 1 nível.<br>Atrasada há mais de 30 dias ou na lista de inadimplência: cai 2 níveis.<br>Quando ela acerta os pagamentos, o nível volta sozinho.</span></label>' +
       '<label class="nv-inp"><span class="nv-auto">' + I.clock + '</span><span><b>Tolerância</b><small>Dias depois do vencimento que ainda contam como em dia</small></span><input type="number" inputmode="numeric" min="0" max="30" id="fn-tol" value="' + (Number(cf.carencia) || 0) + '" style="width:26%"></label>' +
       '<p class="err" id="fn-err" hidden></p><button class="btn btn-primary btn-block" id="fn-ok">' + I.check + "Salvar níveis</button>",
       sh => {
+        sh.querySelectorAll("#fn-modo button").forEach(b => b.onclick = () => { modo = b.dataset.m; sh.querySelectorAll("#fn-modo button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
         sh.querySelectorAll("#fn-base button").forEach(b => b.onclick = () => { base = b.dataset.b; sh.querySelectorAll("#fn-base button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
         $("#fn-ok", sh).onclick = () => {
           const p = parseMoney($("#fn-prata", sh).value), o = parseMoney($("#fn-ouro", sh).value), d = parseMoney($("#fn-diamante", sh).value);
           if (!(p > 0 && o > p && d > o)) return showErr(sh, "#fn-err", "Os valores precisam subir: Prata menor que Ouro, e Ouro menor que Diamante.");
-          const r = cfgReg(); put("vendas", r ? r.id : uid(), { tipo: "config-niveis", base, prata: p, ouro: o, diamante: d, pontual: $("#fn-pont", sh).checked, carencia: Math.max(0, Math.min(30, parseInt($("#fn-tol", sh).value, 10) || 0)) });
+          const r = cfgReg(); put("vendas", r ? r.id : uid(), { tipo: "config-niveis", modo, base, prata: p, ouro: o, diamante: d, pontual: $("#fn-pont", sh).checked, carencia: Math.max(0, Math.min(30, parseInt($("#fn-tol", sh).value, 10) || 0)) });
           closeSheet(); toast("Níveis atualizados");
         };
       });
   }
   function fNivelCliente(id) {
     const c = S.clientes[id]; if (!c) return;
-    const auto = nivel(Object.assign({ id }, c, { nivelFixo: "" }));
+    const cf = cfgNiveis(), manual = cf.modo === "manual";
+    const calc = nivelCalc(Object.assign({ id }, c, { nivelFixo: "" }), cf), atual = manual ? (c.nivelFixo || "") : (c.nivelFixo || "");
     openSheet("Nível de " + String(c.nome).split(" ")[0],
-      '<p style="color:var(--ink-2)">Pelo que ela comprou e pela pontualidade, o nível dela é <b>' + auto.nome + "</b>. Se quiser, escolha outro nível só para ela.</p>" +
-      '<div class="nv-pick"><button data-n="" aria-pressed="' + !c.nivelFixo + '"><span class="nv-auto">' + I.chart + "</span><b>Automático</b><small>" + auto.nome + "</small></button>" +
-      NIVEIS.map(([k, t]) => '<button data-n="' + k + '" aria-pressed="' + (c.nivelFixo === k) + '">' + selo(k, "lg") + "<b>" + t + "</b><small>Fixo</small></button>").join("") + "</div>",
+      '<p style="color:var(--ink-2)">' + (manual ? "Pelo que ela comprou e pela pontualidade, o app sugere <b>" + calc.nome + "</b> (" + esc(motivoSug(calc)) + "). Escolha o nível dela:" : "Pelo que ela comprou e pela pontualidade, o nível dela é <b>" + calc.nome + "</b>. Se quiser, escolha outro nível só para ela.") + "</p>" +
+      '<div class="nv-pick' + (manual ? " m" : "") + '">' + (manual ? "" : '<button data-n="" aria-pressed="' + !c.nivelFixo + '"><span class="nv-auto">' + I.chart + "</span><b>Automático</b><small>" + calc.nome + "</small></button>") +
+      NIVEIS.map(([k, t]) => '<button data-n="' + k + '" aria-pressed="' + (manual ? (atual || "bronze") === k : atual === k) + '">' + selo(k, "lg") + "<b>" + t + "</b><small>" + (manual ? (calc.id === k ? "Sugerido" : "&nbsp;") : "Fixo") + "</small></button>").join("") + "</div>",
       sh => sh.querySelectorAll(".nv-pick button").forEach(b => b.onclick = () => {
-        const v = Object.assign({}, S.clientes[id], { nivelFixo: b.dataset.n }); if (!b.dataset.n) delete v.nivelFixo;
-        put("clientes", id, v); toast(b.dataset.n ? "Nível fixo: " + NIVEIS.find(n => n[0] === b.dataset.n)[1] : "Nível automático"); verCliente(id);
+        const v = Object.assign({}, S.clientes[id], { nivelFixo: b.dataset.n }); if (!b.dataset.n) delete v.nivelFixo; delete v.nivelIgnorado;
+        put("clientes", id, v); toast(b.dataset.n ? (manual ? "Nível: " : "Nível fixo: ") + NIVEIS.find(n => n[0] === b.dataset.n)[1] : "Nível automático"); verCliente(id);
       }));
+  }
+  function linhaPont(p, manual) {
+    if (!p || p.desligado || !p.pagas && p.ajuste === 0) return "";
+    const txt = manual ? (p.ajuste > 0 ? "Paga em dia." : p.diasAtraso > 0 ? "Tem parcela atrasada há " + p.diasAtraso + (p.diasAtraso === 1 ? " dia." : " dias.") : p.ajuste < 0 ? (p.motivo.indexOf("inadimpl") >= 0 ? "Está na lista de inadimplência." : "Atrasa muitas parcelas.") : "") : p.motivo;
+    return '<span class="nv-pont' + (p.ajuste > 0 ? " ok" : p.ajuste < 0 ? " ruim" : "") + '">' + (p.ajuste > 0 ? I.checkCircle : p.ajuste < 0 ? I.alert : I.clock) + "<span>" + (p.pagas ? "Pagou " + p.emDia + " de " + p.pagas + (p.pagas === 1 ? " parcela" : " parcelas") + " em dia (" + p.pct + "%). " : "") + (txt ? "<b>" + esc(txt) + "</b>" : "") + "</span></span>";
   }
   function blocoNivel(c) {
     const cf = cfgNiveis(), n = nivel(c, cf);
-    return '<div class="nv-bloco nv-' + n.id + '">' + selo(n.id, "xl") + '<div class="nv-b-t"><span class="lbl">Cliente</span><b>' + n.nome + (n.fixo ? ' <small>(fixo)</small>' : "") + "</b><span>Comprou " + brl(n.v) + (cf.base === "12m" ? " nos últimos 12 meses" : " desde sempre") + "</span>" +
-      (n.prox ? '<div class="nv-prog"><i style="width:' + n.pct + '%"></i></div><span class="nv-falta">Faltam <b class="num">' + brl(n.prox.falta) + "</b> em compras para " + n.prox.nome + "</span>" : n.k === 3 && !n.fixo ? '<span class="nv-falta">Nível mais alto!</span>' : "") +
-      (!n.pont.desligado && !n.fixo ? '<span class="nv-pont' + (n.pont.ajuste > 0 ? " ok" : n.pont.ajuste < 0 ? " ruim" : "") + '">' + (n.pont.ajuste > 0 ? I.checkCircle : n.pont.ajuste < 0 ? I.alert : I.clock) + "<span>" + (n.pont.pagas ? "Pagou " + n.pont.emDia + " de " + n.pont.pagas + (n.pont.pagas === 1 ? " parcela" : " parcelas") + " em dia (" + n.pont.pct + "%). " : "") + "<b>" + esc(n.pont.motivo) + "</b></span></span>" : "") +
+    let h = '<div class="nv-bloco nv-' + n.id + '">' + selo(n.id, "xl") + '<div class="nv-b-t"><span class="lbl">Cliente</span><b>' + n.nome + (n.fixo ? " <small>(fixo)</small>" : n.manual && !n.escolhido ? " <small>(ainda não escolhido)</small>" : "") + "</b><span>Comprou " + brl(n.v) + (cf.base === "12m" ? " nos últimos 12 meses" : " desde sempre") + "</span>" +
+      (n.prox ? '<div class="nv-prog"><i style="width:' + n.prox.pct + '%"></i></div><span class="nv-falta">Faltam <b class="num">' + brl(n.prox.falta) + "</b> em compras para " + n.prox.nome + "</span>" : n.k === 3 && !n.fixo && !n.manual ? '<span class="nv-falta">Nível mais alto!</span>' : "") +
+      (n.fixo ? "" : linhaPont(n.pont, n.manual)) +
       '</div><button class="nv-cfg" data-act="nivel-cliente" data-id="' + esc(c.id) + '">Mudar</button></div>';
+    if (n.manual) {
+      const calc = nivelCalc(Object.assign({}, c, { nivelFixo: "" }), cf);
+      if (calc.k !== n.k) h += '<div class="nv-sg solo"><span class="nv-sg-sel">' + selo(n.id, "lg") + '<span class="nv-sg-arr ' + (calc.k > n.k ? "up" : "down") + '">' + (calc.k > n.k ? "▲" : "▼") + "</span>" + selo(calc.id, "lg") + '</span><span class="gs-t"><b>Sugestão: ' + (calc.k > n.k ? "subir" : "descer") + " para " + calc.nome + "</b><span>" + esc(motivoSug(calc)).replace(/^./, x => x.toUpperCase()) + (c.nivelIgnorado === calc.id ? " · você deixou como está" : "") + "</span></span>" +
+        '<button class="btn btn-sm ' + (calc.k > n.k ? "btn-green" : "btn-dark") + '" data-act="nv-aceitar" data-id="' + esc(c.id) + '" data-volta="1">' + (calc.k > n.k ? "Subir" : "Descer") + "</button></div>";
+    }
+    return h;
   }
 
   /* ---------- inadimplência ---------- */
@@ -1727,6 +1769,10 @@
       case "nv-filtro": nivelFiltro = nivelFiltro === b.dataset.k ? "" : b.dataset.k; render(); break;
       case "cfg-niveis": fNiveis(); break;
       case "nivel-cliente": fNivelCliente(id); break;
+      case "nv-aceitar": { const c = S.clientes[id]; if (!c) break; const calc = nivelCalc(Object.assign({ id }, c, { nivelFixo: "" }), cfgNiveis()); aplicarNivel(id, calc.id); toast(String(c.nome).split(" ")[0] + " agora é " + calc.nome); if (b.dataset.volta) verCliente(id); break; }
+      case "nv-ignorar": { const c = S.clientes[id]; if (!c) break; const calc = nivelCalc(Object.assign({ id }, c, { nivelFixo: "" }), cfgNiveis()); put("clientes", id, Object.assign({}, c, { nivelIgnorado: calc.id })); toast("Deixei como está"); break; }
+      case "nv-sug-todas": sugTodas = true; render(); break;
+      case "nv-aceitar-todas": askConfirm($("#nv-all"), "Aplicar todas as sugestões de nível?", "Aplicar", () => { const cf = cfgNiveis(); let n = 0; clientes().forEach(c => { const x = nivel(c, cf); if (x.sug) { aplicarNivel(c.id, x.sug.id); n++; } }); toast(n + (n === 1 ? " nível mudado" : " níveis mudados")); }, () => render()); break;
       case "nova-inad": fInad(null); break;
       case "editar-inad": fInad(id); break;
       case "inad-do-app": { const c = S.clientes[id]; if (c) fInad(null, { clienteId: id, codigo: c.codigo || "", nome: c.nome, telefone: c.telefone || "", doApp: true }); break; }

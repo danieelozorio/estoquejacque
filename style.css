@@ -962,3 +962,16 @@ svg.selo.av-selo { position: absolute; right: -6px; bottom: -6px; width: 24px; h
 .nv-pont.ok { color: var(--green); } .nv-pont.ok > svg { color: var(--green); }
 .nv-tile .nv-up { font-size: .65rem; color: var(--green); }
 .nv-inp > span.nv-auto { flex: none; }
+.nv-sug .r-h b svg { color: #d4a017; }
+.nv-sg { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.nv-sg-who { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; text-align: left; color: var(--ink); width: 100%; }
+.nv-sg-who .gs-t { flex: 1; } .nv-sg .gs-t span b { color: var(--ink); }
+.nv-sg-sel { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.nv-sg-sel svg.selo.lg { width: 28px; height: 28px; }
+.nv-sg-arr { font-size: .6rem; font-weight: 900; } .nv-sg-arr.up { color: var(--green); } .nv-sg-arr.down { color: var(--red); }
+.nv-sg-acts { display: flex; align-items: center; gap: 14px; padding-left: 74px; }
+.nv-sg-acts .btn { min-width: 96px; }
+.nv-sg.solo { flex-direction: row; align-items: center; gap: 10px; border: 1px dashed #d9c9de; border-radius: 18px; padding: 12px; background: #fbf8fc; }
+.nv-sg.solo .gs-t { flex: 1; min-width: 0; }
+.nv-sg.solo .btn { flex: none; }
+.nv-pick.m button:first-child { grid-column: auto; flex-direction: column; gap: 4px; }
