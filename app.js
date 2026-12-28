@@ -353,16 +353,40 @@
     return '<button class="cyc-mini" data-act="go" data-tab="ciclos"><div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--line)" stroke-width="4"/><circle cx="18" cy="18" r="15" stroke="' + color + '" stroke-width="4" stroke-dasharray="' + (C * frac).toFixed(1) + " " + C.toFixed(1) + '"/></svg><div class="t num">' + left + "<small>" + (left === 1 ? "dia" : "dias") + '</small></div></div><div class="tx"><b>' + esc(MARCAS[m]) + "</b><span>" + (started ? "Fecha " + fmtNice(c.fim) : "Começa " + fmtNice(c.inicio)) + "</span>" + (c.pedidoFeito ? '<span style="color:var(--green)">Pedido feito</span>' : "") + "</div></button>";
   }
 
+  /* Quanto vale o que está em casa agora. Produto sem o preço de venda fica fora do total, e sem custo
+     fica fora do investido. O lucro previsto só conta quem tem os dois. */
+  function valorEstoque(ps) {
+    const com = ps.filter(p => Number(p.qtd) > 0), vende = com.filter(p => p.preco > 0), custa = com.filter(p => temCusto(p.custo));
+    const soma = (l, f) => l.reduce((s, p) => s + f(p) * Number(p.qtd), 0) / 100;
+    const ambos = vende.filter(p => temCusto(p.custo));
+    return { com, vende, custa, ambos, unidades: com.reduce((s, p) => s + Number(p.qtd), 0),
+      venda: soma(vende, p => cent(p.preco)), custo: soma(custa, p => cent(p.custo)), lucro: soma(ambos, p => cent(p.preco) - cent(p.custo)),
+      marcas: Object.keys(MARCAS).map(k => [k, com.filter(p => marcaKey(p.marca) === k)]).filter(x => x[1].length)
+        .map(([k, l]) => { const v = l.filter(p => p.preco > 0); return [k, v.length ? soma(v, p => cent(p.preco)) : null]; }) };
+  }
+  function cardValor(ps) {
+    const V = valorEstoque(ps); if (!V.com.length) return "";
+    const nv = V.com.length - V.vende.length, nc = V.com.length - V.custa.length, falta = '<b class="ve-x">Falta preço</b>';
+    let h = '<section class="ve"><div class="ve-top"><div class="lbl">Valor total do estoque</div>' + (V.vende.length ? '<div class="v num">' + brl(V.venda) + "</div>" : '<div class="v ve-sem">Falta o preço de venda</div>') +
+      '<div class="ve-s">A preço de venda · ' + V.unidades + (V.unidades === 1 ? " unidade" : " unidades") + "</div></div>";
+    h += '<div class="ve-2"><div><span>Você pagou</span>' + (V.custa.length ? '<b class="num">' + brl(V.custo) + "</b>" : falta) + "<small>preço de custo</small></div>" +
+      "<div><span>Lucro previsto</span>" + (V.ambos.length ? '<b class="num">' + sinal(V.lucro) + "</b>" : falta) + "<small>" + (nv || nc ? "só dos que têm custo e venda" : "se vender tudo") + "</small></div></div>";
+    if (V.marcas.length > 1) h += '<div class="ve-m">' + V.marcas.map(([k, v]) => '<div><i class="' + k + '"></i><span>' + CURTA[k] + "</span>" + (v === null ? falta : '<b class="num">' + brl(v) + "</b>") + "</div>").join("") + "</div>";
+    if (nv || nc) h += '<button class="ve-f" data-act="precos">' + I.alert + "<span><b>" + [nv ? nv + " sem preço de venda" : "", nc ? nc + " sem preço de custo" : ""].filter(Boolean).join(" e ") + "</b><span>" + (nv + nc === 1 ? "Ficou" : "Ficaram") + " fora da conta. Toque para preencher.</span></span>" + I.chev + "</button>";
+    return h + "</section>";
+  }
+
   function vEstoque() {
     const all = produtos();
     let h = '<div class="wrap page-top"><div class="page-h"><h1>Estoque</h1><button class="btn btn-dark" data-act="novo-produto">' + I.plus + "Produto</button></div>";
     const pend = Object.keys(lerRascunho()).length;
     const cta = '<button class="foto-cta ls-cta" data-act="lista"><span class="i">' + I.list + '</span><span class="tx"><b>Cadastrar em lista</b><span>' + (pend ? "Você marcou " + pend + (pend === 1 ? " produto" : " produtos") + " e ainda não salvou" : "Marque tudo o que você tem em casa de uma vez") + '</span></span><span class="att-go">' + I.chev + "</span></button>";
     if (!all.length) return h + cta + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos " + juntar(MINHAS.map(m => DA[m])) + " com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar um produto") + "</div>";
-    const semP = all.filter(faltaPreco).length;
+    // Os que têm unidades já aparecem no aviso do quadro de valor; aqui só quando todos os que faltam estão zerados
+    const semP = all.some(p => Number(p.qtd) > 0 && faltaPreco(p)) ? 0 : all.filter(faltaPreco).length;
     const l = all.filter(p => (filtro === "todas" || (filtro === "acabando" ? isLow(p) : marcaKey(p.marca) === filtro)) && (!busca || norm(p.nome).includes(norm(busca))));
     const nLow = all.filter(isLow).length;
-    h += cta;
+    h += cardValor(all) + cta;
     h += '<label class="search">' + I.search + '<input type="search" id="busca" placeholder="Procurar produto" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar produto"></label>';
     h += '<div class="pills" role="group">' + [["todas", "Todos · " + all.length], ...MINHAS.map(m => [m, CURTA[m]]), ["acabando", "Acabando · " + nLow]].map(([k, t]) =>
       '<button class="pill" data-act="filtro" data-k="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + "</button>").join("") + "</div>";
@@ -1663,7 +1687,7 @@
   }
 
   function fVenda(prodId) {
-    if (!produtos().length) { toast("Cadastre um produto primeiro"); fProduto(); return; }
+    if (!produtos().length) { toast("Primeiro, registre seu estoque"); fLista(); return; }
     const ps = produtos().filter(p => (Number(p.qtd) || 0) > 0 || p.id === prodId);
     if (!ps.length) { toast("Todos os produtos estão zerados"); return; }
     openSheet("Registrar venda",
