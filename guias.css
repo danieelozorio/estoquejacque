@@ -38,6 +38,14 @@
 /* "?" ao lado do título da tela */
 .page-h h1.gu-tit { flex: 0 1 auto !important; min-width: 0; }
 .gu-q { flex: none; width: 44px; height: 44px; margin: 0 auto 0 -8px; padding: 0; border: 0; background: none; color: var(--rose); display: grid; place-items: center; }
+/* Telas com botão de voltar têm menos espaço para o título */
+.page-h:has(.btn-icon) { gap: 8px; }
+.page-h:has(.btn-icon) .btn-icon { width: 46px; min-height: 46px; }
+.page-h:has(.btn-icon) .btn-dark { padding-left: 13px; padding-right: 13px; }
+.page-h:has(.btn-icon) .gu-q { margin-right: auto; }
+@media (max-width: 420px) { .page-h:has(.btn-icon) h1 { font-size: 1.5rem; } }
+@media (max-width: 380px) { .page-h:has(.btn-icon) h1 { font-size: 1.2rem; } .page-h .btn-dark { padding-left: 13px; padding-right: 13px; } }
+@media (max-width: 345px) { .page-h:has(.btn-icon) .gu-q { display: none; } .page-h h1 { font-size: 1.4rem; } } /* o guia continua no Menu */
 .gu-q svg { width: 28px; height: 28px; border-radius: 50%; background: var(--rose-soft); padding: 4px; }
 
 /* Boas-vindas */
