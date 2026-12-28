@@ -17,6 +17,11 @@
     if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
     const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) / 100 : 0;
   };
+  const sinal = (n) => (n < 0 ? "− " : "") + brl(Math.abs(n));
+  // Custo em branco é diferente de custo zero (brinde): sem custo = null.
+  const temCusto = (n) => n !== null && n !== undefined && n !== "" && isFinite(n);
+  const lerCusto = (s) => /\d/.test(s) ? Math.max(0, parseMoney(s)) : null;
+  const custoInput = (n) => temCusto(n) ? Number(n).toFixed(2).replace(".", ",") : "";
   const moneyInput = (n) => n ? (Math.round(n * 100) / 100).toFixed(2).replace(".", ",") : "";
   const pad = (n) => String(n).padStart(2, "0");
   const isoDate = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -143,11 +148,12 @@
   async function flush() {
     if (!sb || !user || flushing) return;
     flushing = true;
-    let q = readJSON(queueKey(), []);
     try {
-      while (q.length) {
+      // Relê a fila a cada envio: enquanto um item vai, outros podem ter entrado.
+      for (let q; (q = readJSON(queueKey(), [])).length;) {
+        const op = JSON.stringify(q[0]);
         await send(q[0]);
-        q.shift(); writeJSON(queueKey(), q);
+        writeJSON(queueKey(), readJSON(queueKey(), []).filter(x => JSON.stringify(x) !== op));
       }
       setOnline(true);
     } catch (e) { setOnline(false); }
@@ -484,6 +490,7 @@
   const catMarca = {};
   (window.CATALOGO || []).forEach(x => { catMarca[norm(x.nome)] = x.marca; });
   const marcaVenda = (v) => marcaKey(v.marca || (S.produtos[v.produtoId] || {}).marca || catMarca[norm(v.produtoNome || "")] || "");
+  let vendasTodas = false;
   function porMarca(nMeses) {
     const t = toDate(today()), out = [];
     for (let i = 0; i < nMeses; i++) {
@@ -631,13 +638,123 @@
   }
   const dentro = (d, f) => d && d >= f[0] && d <= f[1];
   const ehSaldoAnterior = (cp) => cp.descricao === "Valor em aberto anterior";
+  /* ---------- lucro ----------
+     Cada venda guarda o custo do dia (custoUn), para o passado não mudar quando o custo do produto mudar.
+     Pedido e boleto não descontam do lucro: o custo do produto já desconta quando ele é vendido. */
+  const ehDespesa = (g) => g.categoria === "despesa";
+  const custoVenda = (v) => temCusto(v.custoUn) ? Math.round(cent(v.custoUn) * (Number(v.qtd) || 0)) : null;
+  // Compra da ficha da cliente que nasceu desta venda. Vendas antigas não têm compraId: acha pela data, valor e nome.
+  function compraDaVenda(v) {
+    const c = S.clientes[v.clienteId]; if (!c) return null;
+    const cps = c.compras || [];
+    if (v.compraId) return cps.find(x => x.id === v.compraId) || null;
+    const desc = (v.qtd > 1 ? v.qtd + "x " : "") + v.produtoNome;
+    return cps.find(x => x.data === v.data && cent(x.valor) === cent(v.valor) && x.descricao === desc) || null;
+  }
+  // Quanto da venda já foi pago, de 0 a 1. null = a compra foi apagada da ficha e não dá para saber.
+  function partePaga(v) {
+    if (!v.clienteId) return 1;
+    const cp = compraDaVenda(v); if (!cp) return null;
+    const ps = cp.parcelas || [], tot = ps.reduce((s, x) => s + cent(x.valor), 0);
+    return tot ? ps.reduce((s, x) => s + (x.pago ? cent(x.valor) : 0), 0) / tot : 1;
+  }
+  function lucroVenda(v) {
+    const custo = custoVenda(v); if (custo === null) return null;
+    const lucro = cent(v.valor) - custo, parte = partePaga(v), rec = parte === null ? 0 : Math.round(lucro * parte);
+    return { custo: custo / 100, lucro: lucro / 100, parte, recebido: rec / 100, falta: parte === null ? 0 : (lucro - rec) / 100, semFicha: parte === null ? lucro / 100 : 0 };
+  }
+  function lucroPeriodo(f) {
+    const vend = vendasReais().filter(v => dentro(v.data, f)), com = [], sem = [];
+    vend.forEach(v => { const l = lucroVenda(v); if (l) com.push(Object.assign({ v }, l)); else sem.push(v); });
+    const desp = somaC(gastos().filter(g => ehDespesa(g) && dentro(g.data, f)));
+    const vendido = somaC(com, x => x.v.valor), custo = somaC(com, x => x.custo);
+    return { com, sem, desp, vendido, custo, liquido: (cent(vendido) - cent(custo) - cent(desp)) / 100,
+      recebido: (cent(somaC(com, x => x.recebido)) - cent(desp)) / 100, falta: somaC(com, x => x.falta), semFicha: somaC(com, x => x.semFicha) };
+  }
+  // O que ainda está sem custo: produtos do estoque e vendas já feitas, juntos por produto.
+  function semCusto() {
+    const m = {};
+    produtos().forEach(p => { if (!temCusto(p.custo)) m[p.id] = { nome: p.nome, pid: p.id, vendas: [], atual: null }; });
+    vendasReais().forEach(v => {
+      if (temCusto(v.custoUn)) return;
+      const p = S.produtos[v.produtoId], k = p ? v.produtoId : "n:" + norm(v.produtoNome);
+      m[k] = m[k] || { nome: p ? p.nome : v.produtoNome || "Produto", pid: p ? v.produtoId : "", vendas: [], atual: p && temCusto(p.custo) ? p.custo : null };
+      m[k].vendas.push(v.id);
+    });
+    return Object.values(m).sort((a, b) => b.vendas.length - a.vendas.length || norm(a.nome).localeCompare(norm(b.nome)));
+  }
+  function cardLucro(f) {
+    const L = lucroPeriodo(f), faltam = semCusto(), nada = !L.com.length && !L.desp;
+    const ln = (a, b, cls) => '<div class="lu-ln' + (cls ? " " + cls : "") + '"><span>' + a + '</span><b class="num">' + b + "</b></div>";
+    let h = '<section class="lucro"><div class="lu-top"><span class="lbl">Lucro líquido</span><span>' + esc(f[2]) + "</span></div>";
+    if (nada) h += '<div class="lu-v num">—</div><p class="lu-x">' + (L.sem.length ? "Falta dizer quanto você pagou pelos produtos vendidos." : "Nenhuma venda nesse período.") + "</p>";
+    else {
+      h += '<div class="lu-v num' + (L.liquido < 0 ? " neg" : "") + '">' + sinal(L.liquido) + "</div>";
+      h += '<div class="lu-cta">' + ln(L.sem.length ? "Vendas com custo" : "Vendi", brl(L.vendido)) + ln("Custo do que saiu", "− " + brl(L.custo)) + ln("Outras despesas", (L.desp ? "− " : "") + brl(L.desp)) + "</div>";
+      h += '<div class="lu-2"><div><span>Já recebi</span><b class="num">' + sinal(L.recebido) + "</b></div><div><span>Falta receber</span><b class=\"num\">" + sinal(L.falta) + "</b></div></div>";
+      if (L.semFicha) h += '<p class="lu-x">' + sinal(L.semFicha) + " é de vendas que foram apagadas da ficha da cliente, então o app não sabe se já foram pagas.</p>";
+    }
+    h += "</section>";
+    if (faltam.length) h += '<button class="lu-falta" data-act="custos">' + I.alert + "<span><b>" + (L.sem.length ? (L.sem.length === 1 ? "1 venda ficou" : L.sem.length + " vendas ficaram") + " fora do lucro" : faltam.length + (faltam.length === 1 ? " produto está" : " produtos estão") + " sem custo") + "</b><span>" + (L.sem.length ? "São " + brl(somaC(L.sem)) + " em vendas sem preço de custo. Toque para preencher." : "Preencha para o lucro das próximas vendas sair certo.") + "</span></span>" + I.chev + "</button>";
+    return h;
+  }
+  function cardVendas(f, vend) {
+    let h = '<div class="card-r"><div class="r-h"><b>Lucro de cada venda</b><span>' + esc(f[2]) + "</span></div>";
+    if (!vend.length) return h + '<p class="r-empty">Nenhuma venda nesse período.</p></div>';
+    h += "<div>" + vend.slice(0, vendasTodas ? vend.length : 6).map(v => {
+      const l = lucroVenda(v);
+      return '<button class="gs" data-act="ver-venda" data-id="' + esc(v.id) + '"><span class="gs-t"><b>' + esc((v.qtd > 1 ? v.qtd + "x " : "") + (v.produtoNome || "Produto")) + "</b><span>" + fmtDate(v.data) + (v.clienteNome ? " · " + esc(v.clienteNome) : "") + "</span><span>Vendi por " + brl(v.valor) + (l ? " · custou " + brl(l.custo) : "") + "</span></span>" +
+        (l ? '<b class="num lu-n ' + (l.lucro < 0 ? "neg" : "pos") + '">' + sinal(l.lucro) + "</b>" : '<span class="chip amber">Sem custo</span>') + "</button>"; }).join("") + "</div>";
+    if (vend.length > 6) h += '<button class="btn btn-line btn-block btn-sm" data-act="vendas-todas">' + (vendasTodas ? "Mostrar menos" : "Ver as " + vend.length + " vendas") + "</button>";
+    return h + "</div>";
+  }
+  function fVendaLucro(id) {
+    const v = S.vendas[id]; if (!v) return;
+    openSheet((v.qtd > 1 ? v.qtd + "x " : "") + (v.produtoNome || "Produto"),
+      '<p style="color:var(--ink-2)">' + fmtDate(v.data) + " · " + esc(v.clienteNome || "Venda avulsa") + "</p>" +
+      '<label class="field">Quanto você pagou por cada um<span class="hint">Muda só esta venda.</span><input type="text" inputmode="decimal" id="vl-custo" value="' + custoInput(v.custoUn) + '" placeholder="R$ 0,00"></label>' +
+      '<div class="summary" id="vl-sum"></div><button class="btn btn-primary btn-block" id="vl-ok">' + I.check + "Salvar custo</button>",
+      sh => {
+        const inp = $("#vl-custo", sh);
+        const upd = () => {
+          const l = lucroVenda(Object.assign({}, v, { custoUn: lerCusto(inp.value) }));
+          const lines = [["Vendi por", brl(v.valor)]];
+          if (l) { lines.push(["Custou", "− " + brl(l.custo)], ["Lucro desta venda", sinal(l.lucro)]);
+            if (l.parte === null) lines.push(["Pagamento", "compra apagada da ficha"]); else if (l.parte < 1) lines.push(["Lucro já recebido", sinal(l.recebido)], ["Falta receber", sinal(l.falta)]); }
+          else lines.push(["Lucro desta venda", "falta o custo"]);
+          $("#vl-sum", sh).innerHTML = lines.map(([a, b]) => '<div class="ln"><span>' + a + '</span><b class="num">' + b + "</b></div>").join("");
+        };
+        inp.oninput = upd; upd();
+        $("#vl-ok", sh).onclick = () => { put("vendas", id, Object.assign({}, S.vendas[id], { custoUn: lerCusto(inp.value) })); closeSheet(); toast("Custo salvo"); };
+      });
+  }
+  function fCustos() {
+    const l = semCusto(); if (!l.length) return closeSheet();
+    openSheet("Preço de custo",
+      '<p style="color:var(--ink-2)">Coloque quanto você pagou por <b>uma unidade</b> de cada produto. O que não lembrar, deixe em branco e volte depois.</p>' +
+      '<div class="cu">' + l.map((x, i) => '<label class="cu-r"><span class="gs-t"><b>' + esc(x.nome) + "</b><span>" + (x.vendas.length ? x.vendas.length + (x.vendas.length === 1 ? " venda" : " vendas") + " sem custo" : "No estoque") + (x.atual !== null ? " · já veio com o custo de hoje" : "") + '</span></span><input type="text" inputmode="decimal" data-i="' + i + '" value="' + custoInput(x.atual) + '" placeholder="R$ 0,00"></label>').join("") + "</div>" +
+      '<button class="btn btn-primary btn-block" id="cu-ok">' + I.check + "Salvar custos</button>",
+      sh => {
+        $("#cu-ok", sh).onclick = () => {
+          let n = 0;
+          sh.querySelectorAll(".cu input").forEach(inp => {
+            const c = lerCusto(inp.value), x = l[+inp.dataset.i]; if (c === null) return;
+            if (x.pid && S.produtos[x.pid] && x.atual === null) put("produtos", x.pid, Object.assign({}, S.produtos[x.pid], { custo: c }));
+            x.vendas.forEach(id => { if (S.vendas[id]) put("vendas", id, Object.assign({}, S.vendas[id], { custoUn: c })); });
+            n++;
+          });
+          if (!n) return toast("Preencha pelo menos um custo");
+          closeSheet(); toast(n === 1 ? "Custo salvo" : n + " custos salvos");
+        };
+      });
+  }
   function numeros(f) {
     const vend = vendasReais().filter(v => dentro(v.data, f));
     const vendido = vend.reduce((s, v) => s + (Number(v.valor) || 0), 0);
     const gasto = gastos().filter(g => dentro(g.data, f)).reduce((s, g) => s + (Number(g.valor) || 0), 0);
     let recebido = vend.filter(v => !v.clienteId).reduce((s, v) => s + (Number(v.valor) || 0), 0);
     clientes().forEach(c => (c.compras || []).forEach(cp => (cp.parcelas || []).forEach(pa => { if (pa.pago && dentro(pa.pagoEm, f)) recebido += Number(pa.valor) || 0; })));
-    return { vendido, gasto, recebido, lucro: vendido - gasto, nVendas: vend.length, vend };
+    return { vendido, gasto, recebido, nVendas: vend.length, vend };
   }
   function grafico() {
     const t = toDate(today()), meses = [];
@@ -666,11 +783,12 @@
     if (relAba === "marcas") return h + vRelMarcas() + "</div>";
     if (relAba === "anos") return h + vRelAnos() + "</div>";
     h += '<div class="pills" role="group">' + [["mes", "Este mês"], ["passado", "Mês passado"], ["ano", "Este ano"], ["tudo", "Tudo"]].map(([k, t]) => '<button class="pill" data-act="periodo" data-k="' + k + '" aria-pressed="' + (periodo === k) + '">' + t + "</button>").join("") + "</div>";
-    h += '<div class="kpis">' +
-      '<div class="kpi g"><span class="lbl">Gastei nos pedidos</span><span class="val num">' + brl(n.gasto) + "</span></div>" +
+    h += cardLucro(f);
+    h += '<div class="kpis kpis-2 n3">' +
+      '<div class="kpi g"><span class="lbl">Gastei</span><span class="val num">' + brl(n.gasto) + '</span><span class="sub">pedidos e despesas</span></div>' +
       '<div class="kpi v"><span class="lbl">Vendi</span><span class="val num">' + brl(n.vendido) + '</span><span class="sub">' + n.nVendas + (n.nVendas === 1 ? " venda" : " vendas") + "</span></div>" +
-      '<div class="kpi r"><span class="lbl">Dinheiro que entrou</span><span class="val num">' + brl(n.recebido) + '</span><span class="sub">à vista e parcelas recebidas</span></div>' +
-      '<div class="kpi ' + (n.lucro >= 0 ? "pos" : "neg") + '"><span class="lbl">Vendi menos gastei</span><span class="val num">' + (n.lucro < 0 ? "− " : "") + brl(Math.abs(n.lucro)) + "</span></div></div>";
+      '<div class="kpi r"><span class="lbl">Dinheiro que entrou</span><span class="val num">' + brl(n.recebido) + '</span><span class="sub">à vista e parcelas recebidas</span></div></div>';
+    h += cardVendas(f, n.vend);
     h += '<div class="card-r"><div class="r-h"><b>Últimos 6 meses</b><span class="legend"><i class="lg-g"></i>Gastei <i class="lg-v"></i>Vendi</span></div><div class="chart-wrap">' + grafico() + "</div></div>";
     // ranking produtos
     const rp = {}; n.vend.forEach(v => { const k = v.produtoNome || "Produto"; rp[k] = rp[k] || { nome: k, q: 0, v: 0 }; rp[k].q += Number(v.qtd) || 0; rp[k].v += Number(v.valor) || 0; });
@@ -690,26 +808,35 @@
     // gastos list
     const gs = gastos().filter(g => dentro(g.data, f));
     h += '<div class="card-r"><div class="r-h"><b>Gastos anotados</b><span>' + esc(f[2]) + "</span></div>";
-    if (!gs.length) h += '<p class="r-empty">Nenhum gasto anotado. Toque em <b>+ Gasto</b> para anotar o valor de um pedido. Quando você marca "Já fiz o pedido" num ciclo, o app também pergunta o valor.</p>';
-    gs.forEach(g => h += '<button class="gs" data-act="editar-gasto" data-id="' + esc(g.id) + '"><span class="gs-t"><b>' + esc(g.descricao || "Gasto") + "</b><span>" + fmtDate(g.data) + " · " + esc(MARCAS[marcaKey(g.marca)]) + '</span></span><b class="num">' + brl(g.valor) + "</b></button>");
+    if (!gs.length) h += '<p class="r-empty">Nenhum gasto anotado. Toque em <b>+ Gasto</b> para anotar um pedido ou uma despesa, como frete e sacolas. Quando você marca "Já fiz o pedido" num ciclo, o app também pergunta o valor.</p>';
+    gs.forEach(g => h += '<button class="gs" data-act="editar-gasto" data-id="' + esc(g.id) + '"><span class="gs-t"><b>' + esc(g.descricao || "Gasto") + "</b><span>" + fmtDate(g.data) + " · " + (ehDespesa(g) ? "Despesa, desconta do lucro" : esc(MARCAS[marcaKey(g.marca)])) + '</span></span><b class="num">' + brl(g.valor) + "</b></button>");
     h += "</div></div>";
     return h;
   }
   function fGasto(g) {
-    const ed = !!g.id;
+    const ed = !!g.id; let desp = ehDespesa(g);
     openSheet(ed ? "Editar gasto" : "Anotar gasto",
-      '<p style="color:var(--ink-2)">Anote quanto você pagou no pedido da marca. Entra no relatório de gastos.</p>' +
-      '<label class="field">Valor do pedido<input type="text" inputmode="decimal" id="fg-valor" value="' + esc(g.valor ? moneyInput(g.valor) : "") + '" placeholder="R$ 0,00"></label>' +
-      '<label class="field">Marca' + marcaSel("fg-marca", g.marca || MINHAS[0]) + "</label>" +
-      '<label class="field">Descrição<input type="text" id="fg-desc" value="' + esc(g.descricao || "") + '" placeholder="Ex: Pedido do ciclo 18"></label>' +
+      '<div class="seg" role="group" id="fg-cat"><button type="button" data-c="pedido">Pedido de produtos</button><button type="button" data-c="despesa">Outra despesa</button></div><p style="color:var(--ink-2)" id="fg-exp"></p>' +
+      '<label class="field">Valor<input type="text" inputmode="decimal" id="fg-valor" value="' + esc(g.valor ? moneyInput(g.valor) : "") + '" placeholder="R$ 0,00"></label>' +
+      '<label class="field" id="fg-marca-w">Marca' + marcaSel("fg-marca", g.marca || MINHAS[0]) + "</label>" +
+      '<label class="field">Descrição<input type="text" id="fg-desc" value="' + esc(g.descricao || "") + '"></label>' +
+      '<div class="quick-vals" id="fg-sug">' + ["Frete", "Sacolas", "Gasolina", "Brindes"].map(t => '<button type="button" class="btn btn-line btn-sm">' + t + "</button>").join("") + "</div>" +
       '<label class="field">Data<input type="date" id="fg-data" value="' + esc(g.data || today()) + '"></label>' +
       '<p class="err" id="fg-err" hidden></p><button class="btn btn-primary btn-block" id="fg-ok">' + I.check + "Salvar gasto</button>" +
       (ed ? '<div id="fg-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar gasto</button></div>" : '<button class="btn btn-line btn-block" data-act="fechar">Agora não</button>'),
       sh => {
-        $("#fg-valor", sh).focus();
+        const draw = () => {
+          sh.querySelectorAll("#fg-cat button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.c === "despesa") === desp));
+          $("#fg-exp", sh).textContent = desp ? "Frete, sacolas, gasolina e o que mais você gastar para vender. Desconta do lucro." : "Quanto você pagou no pedido da marca. Não desconta do lucro aqui, porque o custo de cada produto já desconta quando ele é vendido.";
+          $("#fg-marca-w", sh).hidden = desp; $("#fg-sug", sh).hidden = !desp;
+          $("#fg-desc", sh).placeholder = desp ? "Ex: Sacolas de presente" : "Ex: Pedido do ciclo 18";
+        };
+        sh.querySelectorAll("#fg-cat button").forEach(b => b.onclick = () => { desp = b.dataset.c === "despesa"; draw(); });
+        sh.querySelectorAll("#fg-sug button").forEach(b => b.onclick = () => { $("#fg-desc", sh).value = b.textContent; });
+        draw(); $("#fg-valor", sh).focus();
         $("#fg-ok", sh).onclick = () => {
           const valor = parseMoney($("#fg-valor", sh).value); if (!valor) return showErr(sh, "#fg-err", "Coloque o valor.");
-          put("vendas", g.id || uid(), { tipo: "gasto", valor, marca: $("#fg-marca", sh).value, descricao: $("#fg-desc", sh).value.trim() || "Pedido " + MARCAS[$("#fg-marca", sh).value], data: $("#fg-data", sh).value || today() });
+          put("vendas", g.id || uid(), { tipo: "gasto", categoria: desp ? "despesa" : "pedido", valor, marca: desp ? "" : $("#fg-marca", sh).value, descricao: $("#fg-desc", sh).value.trim() || (desp ? "Despesa" : "Pedido " + MARCAS[$("#fg-marca", sh).value]), data: $("#fg-data", sh).value || today() });
           closeSheet(); toast("Gasto anotado");
         };
         if (ed) $("#fg-del button", sh).onclick = () => askConfirm($("#fg-del", sh), "Apagar este gasto?", "Apagar", () => { del("vendas", g.id); closeSheet(); toast("Gasto apagado"); });
@@ -1260,8 +1387,8 @@
             if (!ps.length) h = '<div class="alt"><b>Não reconheci produtos.</b><p>Confira o texto abaixo. Se estiver certo, cadastre os produtos pelo Estoque.</p></div>' + h;
             else h = '<p class="lf-h"><b>' + ps.length + (ps.length === 1 ? " produto encontrado" : " produtos encontrados") + "</b>. Confira, corrija e desmarque o que não for.</p>" +
               '<div class="lf-list">' + ps.map((x, i) => '<div class="lf-it' + (x.ok ? "" : " incerto") + '" data-i="' + i + '"><label class="lf-ck"><input type="checkbox"' + (x.ok ? " checked" : "") + '></label><div class="lf-f"><input type="text" class="lf-nome" value="' + esc(x.nome) + '" aria-label="Nome do produto">' +
-                '<div class="row"><label class="field">Qtd<input type="number" inputmode="numeric" min="1" class="lf-q" value="' + x.qtd + '"></label><label class="field">Preço<input type="text" inputmode="decimal" class="lf-p" value="' + (x.preco ? moneyInput(x.preco) : "") + '" placeholder="R$ 0,00"></label>' +
-                '<label class="field">Marca' + marcaSel("lf-m" + i, x.marca || marcaNoTexto(limpo) || MINHAS[0]) + "</label></div>" + (x.ok ? "" : '<span class="lf-warn">Não achei no catálogo, confira o nome</span>') + "</div></div>").join("") + "</div>" +
+                '<div class="row"><label class="field">Qtd<input type="number" inputmode="numeric" min="1" class="lf-q" value="' + x.qtd + '"></label><label class="field">Custo<input type="text" inputmode="decimal" class="lf-c" placeholder="R$ 0,00"></label><label class="field">Venda<input type="text" inputmode="decimal" class="lf-p" value="' + (x.preco ? moneyInput(x.preco) : "") + '" placeholder="R$ 0,00"></label>' +
+                '</div><label class="field">Marca' + marcaSel("lf-m" + i, x.marca || marcaNoTexto(limpo) || MINHAS[0]) + "</label>" + (x.ok ? "" : '<span class="lf-warn">Não achei no catálogo, confira o nome</span>') + "</div></div>").join("") + "</div>" +
               '<button class="btn btn-primary btn-block" id="lf-ok">' + I.check + "Colocar no estoque</button>" + h;
             res.innerHTML = h;
             const ok = $("#lf-ok", sh); if (!ok) return;
@@ -1270,10 +1397,10 @@
               sh.querySelectorAll(".lf-it").forEach(it => {
                 if (!$("input[type=checkbox]", it).checked) return;
                 const nome = $(".lf-nome", it).value.trim(); if (!nome) return;
-                const q = Math.max(1, parseInt($(".lf-q", it).value, 10) || 1), preco = parseMoney($(".lf-p", it).value), marca = $("select", it).value;
+                const q = Math.max(1, parseInt($(".lf-q", it).value, 10) || 1), preco = parseMoney($(".lf-p", it).value), custo = lerCusto($(".lf-c", it).value), marca = $("select", it).value;
                 const ex = todosProdutos().find(p => norm(p.nome) === norm(nome));
-                if (ex) { const pp = Object.assign({}, S.produtos[ex.id], { qtd: (Number(ex.qtd) || 0) + q }); if (!pp.preco && preco) pp.preco = preco; put("produtos", ex.id, pp); }
-                else put("produtos", uid(), { nome, marca, qtd: q, preco, minimo: 1, foto: "", criadoEm: today() });
+                if (ex) { const pp = Object.assign({}, S.produtos[ex.id], { qtd: (Number(ex.qtd) || 0) + q }); if (!pp.preco && preco) pp.preco = preco; if (custo !== null) pp.custo = custo; put("produtos", ex.id, pp); }
+                else put("produtos", uid(), { nome, marca, qtd: q, preco, custo, minimo: 1, foto: "", criadoEm: today() });
                 n++; u += q;
               });
               if (!n) return toast("Marque pelo menos um produto");
@@ -1313,8 +1440,10 @@
       '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (MINHAS.includes(filtro) ? filtro : MINHAS[0])) + "</label>" +
       '<div class="field">Foto<div class="photo"><div class="ph" id="fp-ph"></div><div class="ph-acts"><label class="btn btn-soft" for="fp-file">' + I.camera + 'Tirar foto</label><input type="file" id="fp-file" accept="image/*" capture="environment" hidden><label class="btn btn-ghost" for="fp-gal">' + I.image + 'Escolher da galeria</label><input type="file" id="fp-gal" accept="image/*" hidden>' +
       '<a class="btn btn-ghost" id="fp-google" target="_blank" rel="noopener">' + I.search + 'Ver fotos no Google</a><button type="button" class="btn btn-line" id="fp-rm" hidden>' + I.trash + "Tirar a foto</button></div></div></div>" +
-      '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="0" id="fp-qtd" value="' + (p ? Number(p.qtd) || 0 : 1) + '"></label>' +
+      '<label class="field">Quantidade<input type="number" inputmode="numeric" min="0" id="fp-qtd" value="' + (p ? Number(p.qtd) || 0 : 1) + '"></label>' +
+      '<div class="row"><label class="field">Preço de custo<input type="text" inputmode="decimal" id="fp-custo" value="' + (p ? custoInput(p.custo) : "") + '" placeholder="R$ 0,00"></label>' +
       '<label class="field">Preço de venda<input type="text" inputmode="decimal" id="fp-preco" value="' + esc(p ? moneyInput(p.preco) : "") + '" placeholder="R$ 0,00"></label></div>' +
+      '<p class="modo-hint" id="fp-ganho"></p>' +
       '<label class="field">Avisar quando tiver<span class="hint">O app avisa quando chegar nesta quantidade ou menos.</span><input type="number" inputmode="numeric" min="0" id="fp-min" value="' + (p ? minimo(p) : 1) + '"></label>' +
       '<p class="err" id="fp-err" hidden></p><button class="btn btn-primary btn-block" id="fp-ok">' + I.check + "Salvar produto</button>" +
       (p ? '<div id="fp-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar produto</button></div>" : ""),
@@ -1342,11 +1471,14 @@
           e.target.value = "";
         };
         $("#fp-rm", sh).onclick = () => { foto = ""; drawFoto(); };
+        const ganho = () => { const c = lerCusto($("#fp-custo", sh).value), v = parseMoney($("#fp-preco", sh).value);
+          $("#fp-ganho", sh).textContent = c === null ? "Custo é quanto você pagou por uma unidade. Com ele o app calcula o seu lucro." : v ? (v >= c ? "Você ganha " + brl(v - c) + " em cada um." : "Atenção: você perde " + brl(c - v) + " em cada um.") : ""; };
+        $("#fp-custo", sh).oninput = $("#fp-preco", sh).oninput = ganho; ganho();
         drawFoto();
         if (!p) nomeEl.focus();
         $("#fp-ok", sh).onclick = () => {
           const nome = nomeEl.value.trim(); if (!nome) return showErr(sh, "#fp-err", "Escreva o nome do produto.");
-          put("produtos", id || uid(), { nome, marca: $("#fp-marca", sh).value, qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), foto, criadoEm: p ? p.criadoEm || today() : today() });
+          put("produtos", id || uid(), { nome, marca: $("#fp-marca", sh).value, qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), custo: lerCusto($("#fp-custo", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), foto, criadoEm: p ? p.criadoEm || today() : today() });
           closeSheet(); toast(p ? "Produto salvo" : "Produto cadastrado");
         };
         if (p) $("#fp-del button", sh).onclick = () => askConfirm($("#fp-del", sh), "Apagar " + p.nome + " do estoque?", "Apagar", () => { del("produtos", id); closeSheet(); toast("Produto apagado"); });
@@ -1360,6 +1492,7 @@
     openSheet("Registrar venda",
       '<label class="field">Produto<select id="fv-prod">' + ps.map(p => '<option value="' + esc(p.id) + '"' + (p.id === prodId ? " selected" : "") + ">" + esc(p.nome) + " (tem " + (Number(p.qtd) || 0) + ")</option>").join("") + "</select></label>" +
       '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="1" id="fv-qtd" value="1"></label><label class="field">Valor total<input type="text" inputmode="decimal" id="fv-valor" placeholder="R$ 0,00"></label></div>' +
+      '<label class="field" id="fv-custo-w" hidden>Quanto você pagou por cada um?<span class="hint">Para calcular o seu lucro. Se não lembrar, deixe em branco.</span><input type="text" inputmode="decimal" id="fv-custo" placeholder="R$ 0,00"></label>' +
       '<label class="field">Para quem?<select id="fv-cli"><option value="">Venda avulsa (sem anotar cliente)</option>' + clientes().map(c => '<option value="' + esc(c.id) + '">' + esc(c.nome) + "</option>").join("") + '<option value="__nova">+ Cliente nova</option></select></label>' +
       '<label class="field" id="fv-nova-w" hidden>Nome da cliente<input type="text" id="fv-nova" placeholder="Ex: Maria da padaria"></label>' +
       '<div id="fv-pg" hidden style="display:flex;flex-direction:column;gap:14px"><span class="field-lbl">Como ela vai pagar?</span>' + modoHTML("fv", "total", 2, '<button type="button" data-modo="vista" aria-pressed="false">Pagou agora</button>') + "</div>" +
@@ -1370,6 +1503,8 @@
         const prod = () => S.produtos[$("#fv-prod", sh).value];
         const qtd = () => Math.max(1, parseInt($("#fv-qtd", sh).value, 10) || 1);
         const auto = () => { if (tocado) return; const p = prod(); $("#fv-valor", sh).value = p && p.preco ? moneyInput(p.preco * qtd()) : ""; };
+        const custo = () => { const p = prod(); return p && temCusto(p.custo) ? Number(p.custo) : lerCusto($("#fv-custo", sh).value); };
+        const pedeCusto = () => { const p = prod(); $("#fv-custo", sh).value = ""; $("#fv-custo-w", sh).hidden = !p || temCusto(p.custo); };
         function upd() {
           const cli = $("#fv-cli", sh).value;
           if (!M) return;
@@ -1378,13 +1513,15 @@
           const p = prod(), v = parseMoney($("#fv-valor", sh).value), n = M.n(), have = Number(p && p.qtd) || 0;
           const lines = [["Estoque fica com", Math.max(0, have - qtd()) + " unidade" + (have - qtd() === 1 ? "" : "s")]];
           if (v) lines.push(["Valor", brl(v)]);
+          if (v && custo() !== null) lines.push(["Seu lucro", sinal((cent(v) - cent(custo()) * qtd()) / 100)]);
           if (cli && pg === "parcelas" && v) lines.push(["Parcelas", n + "x de " + brl(v / n)], ["1º pagamento", fmtDate(M.venc())]);
           if (cli && pg === "total" && v) lines.push(["Fica devendo", brl(v)], ["Combinado para", fmtDate(M.venc())]);
           $("#fv-sum", sh).innerHTML = lines.map(([a, b]) => '<div class="ln"><span>' + esc(a) + "</span><b>" + esc(b) + "</b></div>").join("");
         }
         M = modoMount(sh, "fv", "total", () => upd());
-        auto(); upd();
-        $("#fv-prod", sh).onchange = () => { auto(); upd(); };
+        auto(); pedeCusto(); upd();
+        $("#fv-prod", sh).onchange = () => { auto(); pedeCusto(); upd(); };
+        $("#fv-custo", sh).oninput = upd;
         $("#fv-qtd", sh).oninput = () => { auto(); upd(); };
         $("#fv-valor", sh).oninput = () => { tocado = true; upd(); };
         $("#fv-cli", sh).onchange = () => { upd(); if ($("#fv-cli", sh).value === "__nova") $("#fv-nova", sh).focus(); };
@@ -1398,18 +1535,18 @@
           if (cid === "__nova" && !$("#fv-nova", sh).value.trim()) return showErr(sh, "#fv-err", "Escreva o nome da cliente.");
           const pg = M.modo;
           if (cid && pg !== "vista" && !valor) return showErr(sh, "#fv-err", "Coloque o valor da venda.");
-          const resto = have - q;
-          put("produtos", pid, Object.assign({}, p, { qtd: resto }));
+          const resto = have - q, custoUn = custo(), compraId = cid ? uid() : "";
+          put("produtos", pid, Object.assign({}, p, { qtd: resto, custo: custoUn }));
           if (cid) {
             let c;
             if (cid === "__nova") { cid = uid(); c = { nome: $("#fv-nova", sh).value.trim(), codigo: String(proxCodigo()), telefone: "", compras: [] }; }
             else c = JSON.parse(JSON.stringify(S.clientes[cid]));
             cnome = c.nome; c.compras = c.compras || [];
             const vista = pg === "vista";
-            c.compras.push({ id: uid(), data: today(), descricao: (q > 1 ? q + "x " : "") + p.nome, valor, modo: vista ? "vista" : pg, parcelas: dividir(valor, vista ? 1 : M.n(), vista ? today() : M.venc(), vista) });
+            c.compras.push({ id: compraId, data: today(), descricao: (q > 1 ? q + "x " : "") + p.nome, valor, modo: vista ? "vista" : pg, parcelas: dividir(valor, vista ? 1 : M.n(), vista ? today() : M.venc(), vista) });
             put("clientes", cid, c);
           }
-          put("vendas", uid(), { data: today(), produtoId: pid, produtoNome: p.nome, marca: p.marca || "", qtd: q, valor, clienteId: cid || "", clienteNome: cnome });
+          put("vendas", uid(), { data: today(), produtoId: pid, produtoNome: p.nome, marca: p.marca || "", qtd: q, valor, custoUn, clienteId: cid || "", clienteNome: cnome, compraId });
           closeSheet();
           toast(resto <= 0 ? "Venda anotada. Acabou o " + p.nome + "!" : resto <= minimo(p) ? "Venda anotada. Atenção: só resta " + resto + "!" : "Venda anotada. Restam " + resto + ".");
         };
@@ -1832,7 +1969,10 @@
         put("clientes", id, c); verCliente(id); toast("Compra apagada");
       }, () => verCliente(id)); break;
       case "novo-ciclo": fCiclo(null, b.dataset.marca); break;
-      case "periodo": periodo = b.dataset.k; render(); break;
+      case "periodo": periodo = b.dataset.k; vendasTodas = false; render(); break;
+      case "vendas-todas": vendasTodas = !vendasTodas; render(); break;
+      case "ver-venda": fVendaLucro(id); break;
+      case "custos": fCustos(); break;
       case "rel-aba": relAba = b.dataset.k; render(); break;
       case "rel-meses": relMeses = +b.dataset.k; render(); break;
       case "ano-marca": anoMarca = b.dataset.k; render(); break;

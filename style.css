@@ -999,3 +999,27 @@ svg.selo.av-selo { position: absolute; right: -6px; bottom: -6px; width: 24px; h
 .nv-sg.solo .gs-t { flex: 1; min-width: 0; }
 .nv-sg.solo .btn { flex: none; }
 .nv-pick.m button:first-child { grid-column: auto; flex-direction: column; gap: 4px; }
+
+/* ---------- Lucro líquido ---------- */
+.lucro { border-radius: 26px; padding: 20px; color: #fff; background: linear-gradient(150deg, #1b8a5a, #0e5c3d); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 12px; }
+.lu-top { display: flex; justify-content: space-between; gap: 10px; font-size: .85rem; font-weight: 700; }
+.lu-top .lbl { font-weight: 800; }
+.lu-v { font-family: var(--display); font-size: 2.3rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; overflow-wrap: anywhere; }
+.lu-v.neg { color: #ffd9d2; }
+.lu-cta { display: flex; flex-direction: column; gap: 6px; }
+.lu-ln { display: flex; justify-content: space-between; gap: 12px; font-size: .92rem; font-weight: 600; }
+.lu-ln b { font-weight: 800; white-space: nowrap; }
+.lu-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lu-2 > div { background: rgba(255, 255, 255, .15); border-radius: 16px; padding: 11px 13px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lu-2 span { font-size: .8rem; font-weight: 700; }
+.lu-2 b { font-size: 1.1rem; font-weight: 800; overflow-wrap: anywhere; }
+.lu-x { font-size: .88rem; font-weight: 600; }
+.lu-falta { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 20px; padding: 14px 16px; background: var(--amber-soft); color: var(--amber); }
+.lu-falta > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lu-falta span span { color: var(--ink-2); font-size: .85rem; font-weight: 600; }
+.lu-falta svg { width: 22px; height: 22px; flex: none; }
+.lu-n { flex: none; font-weight: 800; } .lu-n.pos { color: var(--green); } .lu-n.neg { color: var(--red); }
+.cu { display: flex; flex-direction: column; background: var(--card); border-radius: 18px; padding: 4px 14px; box-shadow: var(--shadow-sm); }
+.cu-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.cu-r + .cu-r { border-top: 1px solid var(--line); }
+.cu-r input { flex: 0 0 112px; width: 112px; }

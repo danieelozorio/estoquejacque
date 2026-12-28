@@ -7,7 +7,7 @@
   // ir = botão no fim (ação do app + tela onde ela acontece).
   const GUIAS = [
     { g: "Para começar", k: "produto", ic: "box", t: "Cadastrar um produto", d: "Coloque no app o que você tem em casa",
-      passos: ["Em <b>Estoque</b>, toque em <b>+ Produto</b>.", "Digite um pedaço do nome. Se o produto aparecer na lista, toque nele e a marca já vem certa.", "Coloque a <b>quantidade</b> que você tem e o <b>preço de venda</b>.", "Se quiser, tire uma foto. Depois toque em <b>Salvar produto</b>."],
+      passos: ["Em <b>Estoque</b>, toque em <b>+ Produto</b>.", "Digite um pedaço do nome. Se o produto aparecer na lista, toque nele e a marca já vem certa.", "Coloque a <b>quantidade</b>, o <b>preço de custo</b> (quanto você pagou por um) e o <b>preço de venda</b>.", "Se quiser, tire uma foto. Depois toque em <b>Salvar produto</b>."],
       dica: "Em \"Avisar quando tiver\" você escolhe com quantas unidades o app avisa que está acabando.", ir: { act: "novo-produto", tab: "estoque", t: "Cadastrar produto" } },
     { g: "Para começar", k: "foto", ic: "camera", t: "Preencher por foto", d: "O app lê o pedido, a nota ou a ficha",
       passos: ["No <b>Início</b>, toque em <b>Preencher por foto</b>.", "Escolha o que tem na foto: produtos, ficha de cliente ou gasto.", "Tire a foto com boa luz e o papel reto, ou escolha uma da galeria.", "Confira o que o app leu, corrija o que precisar e salve."],
@@ -41,9 +41,12 @@
     { g: "Dinheiro e prazos", k: "ciclo", ic: "cal", t: "Colocar as datas do ciclo", d: "Para não perder o prazo do pedido",
       passos: ["Em <b>Ciclos</b>, toque em <b>+ Ciclo</b>.", "Escolha a marca e escreva o nome, como <b>Ciclo 18</b>.", "Coloque o dia em que começa e o dia em que fecha. Essas datas estão no app ou na revista da marca.", "Salve. O app avisa quando faltarem 5 dias.", "Depois de pedir, marque que já fez o pedido para o aviso parar."],
       ir: { act: "novo-ciclo", tab: "ciclos", t: "Colocar datas" } },
-    { g: "Dinheiro e prazos", k: "relatorio", ic: "chart", t: "Ver os relatórios", d: "Vendas, gastos e o que mais sai",
-      passos: ["No <b>Início</b>, toque em <b>Relatórios</b>.", "Escolha o período para ver quanto vendeu, gastou e recebeu.", "Troque de aba para comparar as marcas ou um ano com o outro."],
+    { g: "Dinheiro e prazos", k: "relatorio", ic: "chart", t: "Ver os relatórios", d: "Lucro, vendas, gastos e o que mais sai",
+      passos: ["No <b>Início</b>, toque em <b>Relatórios</b>.", "Escolha o período para ver o lucro e quanto vendeu, gastou e recebeu.", "Troque de aba para comparar as marcas ou um ano com o outro."],
       dica: "Anote também o que você gasta nos pedidos. Assim dá para comparar com o que vendeu.", ir: { act: "go", tab: "relatorios", t: "Abrir relatórios" } },
+    { g: "Dinheiro e prazos", k: "lucro", ic: "cash", t: "Saber o meu lucro líquido", d: "O que sobra de verdade para você",
+      passos: ["Em cada produto, preencha o <b>preço de custo</b>: quanto você pagou por uma unidade.", "Gastou com frete, sacolas ou gasolina? Em <b>Relatórios</b>, toque em <b>+ Gasto</b> e escolha <b>Outra despesa</b>.", "Em <b>Relatórios</b>, veja o <b>Lucro líquido</b>: o que vendeu, menos o custo do que saiu, menos as despesas.", "Logo abaixo aparece quanto desse lucro você <b>já recebeu</b> e quanto <b>falta receber</b>.", "Se alguma venda ficou sem custo, o app avisa. Toque no aviso para preencher."],
+      dica: "O pedido grande da marca não derruba o lucro do mês. O custo só desconta quando o produto é vendido.", ir: { act: "go", tab: "relatorios", t: "Ver meu lucro" } },
 
     { g: "Seus dados", k: "marcas", ic: "bag", t: "Escolher as marcas que eu vendo", d: "O app mostra só as que você usa",
       passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Toque em <b>Marcas que eu vendo</b>.", "Marque uma ou mais marcas e toque em <b>Salvar marcas</b>."],
