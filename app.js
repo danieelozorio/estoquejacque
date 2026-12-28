@@ -1418,6 +1418,7 @@
       '<input type="file" id="lf-cam" accept="image/*" capture="environment" hidden><input type="file" id="lf-gal" accept="image/*" hidden>' +
       '<div id="lf-st" class="lf-st" hidden></div><div id="lf-res"></div>',
       sh => {
+        ajuda.ajudaNaFolha(sh, "foto");
         sh.querySelectorAll(".foto-tipo").forEach(b => b.onclick = () => { tipo = b.dataset.t; sh.querySelectorAll(".foto-tipo").forEach(x => x.setAttribute("aria-pressed", x === b)); });
         const st = $("#lf-st", sh), res = $("#lf-res", sh);
         const ir = async (f) => {

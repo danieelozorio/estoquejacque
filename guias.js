@@ -70,13 +70,15 @@
     { v: "inicio", ic: "home", t: "Início", d: "O resumo do seu negócio", guias: ["foto", "instalar"] },
     { v: "vender", ic: "bag", t: "Vender", d: "Registrar uma venda", guias: ["venda"] },
     { v: "clientes", ic: "people", t: "Clientes", d: "Cadastrar e receber", guias: ["cliente", "receber", "nivel"] },
+    { v: "niveis", ic: "trophy", t: "Níveis das clientes", d: "Bronze, Prata, Ouro e Diamante", guias: ["nivel"] },
+    { v: "foto", ic: "camera", t: "Preencher por foto", d: "O app lê o pedido, a nota ou a ficha", guias: ["foto"] },
     { v: "inad", ic: "alert", t: "Inadimplência", d: "Cobrar quem está atrasado", guias: ["inad"] },
     { v: "boletos", ic: "boleto", t: "Boletos", d: "As contas que você tem para pagar", guias: ["boleto"] },
     { v: "ciclos", ic: "cal", t: "Ciclos", d: "Não perder o prazo do pedido", guias: ["ciclo"] },
     { v: "relatorios", ic: "chart", t: "Relatórios", d: "Lucro, gastos e mais vendidos", guias: ["relatorio", "lucro"] },
     { v: "caixa", ic: "cash", t: "Caixa", d: "O dinheiro que entrou", guias: ["caixa"] }
   ];
-  const VV = "?v=1"; // aumente quando regravar os vídeos
+  const VV = "?v=2"; // aumente quando regravar os vídeos
 
   // Paradas do tour. Se o alvo não existir na tela, a parada é pulada.
   const TOUR = [
@@ -206,13 +208,14 @@
     // Antes do app.js, para o Esc fechar só o vídeo e não a folha de baixo
     document.addEventListener("keydown", e => { if (e.key === "Escape" && camadaVideo) { e.stopImmediatePropagation(); fecharVideo(); } }, true);
 
-    const botaoAjuda = (k, claro) => '<button class="gu-q' + (claro ? " claro" : "") + '" data-act="video" data-k="' + k + '" aria-label="Ver o vídeo desta tela">' + interroga + "</button>";
+    const botaoAjuda = (k, claro, rotulo) => '<button class="gu-q' + (claro ? " claro" : "") + '" data-act="video" data-k="' + k + '" aria-label="' + (rotulo || "Ver o vídeo desta tela") + '">' + interroga + "</button>";
     // Põe o "?" na tela que acabou de ser desenhada
     function ajudaNaTela(app, tab) {
       if (!VIDEOS.some(v => v.v === tab)) return;
       const menu = tab === "inicio" && $(".hero .menu", app), h1 = $(".page-h h1", app);
       if (menu) menu.insertAdjacentHTML("beforebegin", botaoAjuda(tab, true));
       else if (h1) { h1.classList.add("gu-tit"); h1.insertAdjacentHTML("afterend", botaoAjuda(tab)); }
+      const niveis = $(".nv-card .r-h b", app); if (niveis) niveis.insertAdjacentHTML("afterend", botaoAjuda("niveis", false, "Ver o vídeo dos níveis"));
     }
     const ajudaNaFolha = (sh, k) => $(".sh-h h2", sh).insertAdjacentHTML("afterend", botaoAjuda(k));
 
