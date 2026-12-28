@@ -1095,3 +1095,6 @@ svg.selo.av-selo { position: absolute; right: -6px; bottom: -6px; width: 24px; h
 .ve-f > span { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .9rem; }
 .ve-f span span { font-size: .82rem; font-weight: 600; }
 .ve-f svg { width: 20px; height: 20px; flex: none; }
+
+/* Telas de 320 px: os atalhos do Início não passam da largura */
+@media (max-width: 345px) { .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quick button { padding-left: 10px; padding-right: 8px; gap: 8px; font-size: .84rem; overflow-wrap: anywhere; hyphens: auto; } .quick button > * { min-width: 0; } }

@@ -132,6 +132,7 @@
         '<div class="gp-bar"><i style="width:' + Math.round(n / l.length * 100) + '%"></i></div>';
       // Enquanto não há produtos, o estoque vem em destaque: o resto do app depende dele
       if (!l[0].ok) h += '<div class="gp-est"><div class="gp-est-t"><span class="gp-ic">' + I.box + "</span><b>1. Registre seu estoque</b></div><p>As vendas, o lucro e os avisos dependem dele. Comece pelo que você tem em casa.</p>" +
+        '<button class="gp-v" data-act="video" data-k="estoque"><span class="gu-play">' + play + '</span><span>Assistir como registrar</span></button>' +
         '<button class="btn btn-primary btn-block" data-act="lista">' + I.list + 'Cadastrar em lista</button><div class="row"><button class="btn btn-ghost btn-sm" data-act="ler-foto">' + I.camera + 'Por foto</button><button class="btn btn-ghost btn-sm" data-act="novo-produto">' + I.plus + "Um por vez</button></div></div>";
       if (!fim) h += '<div class="gp-l">' + l.map((p, i) => i === 0 && !p.ok ? "" : p.ok
         ? '<div class="gp-it ok"><span class="gp-ic">' + I.check + "</span><b>" + p.t + '</b><span class="so-leitor">pronto</span></div>'
@@ -175,13 +176,13 @@
     function abrirVideo(k) {
       const x = VIDEOS.find(v => v.v === k); if (!x) return abrirLista();
       fecharVideo(); focoVideo = document.activeElement;
-      const emFolha = !!$("#sheetWrap .field"), base = "videos/" + x.v, guias = emFolha ? [] : GUIAS.filter(g => x.guias.includes(g.k));
+      const emFolha = !!raiz || !!$("#sheetWrap .field"), base = "videos/" + x.v, guias = emFolha ? [] : GUIAS.filter(g => x.guias.includes(g.k));
       camadaVideo = document.createElement("div"); camadaVideo.id = "videoRoot";
       camadaVideo.innerHTML = '<div class="sheet-wrap"><div class="sheet" role="dialog" aria-modal="true" aria-label="Como usar: ' + x.t + '" tabindex="-1"><div class="handle"></div><div class="sh-h"><h2>Como usar: ' + x.t + '</h2><button class="x" aria-label="Fechar">' + I.x + "</button></div>" +
         '<div class="vd"><video src="' + base + ".mp4" + VV + '" poster="' + base + ".jpg" + VV + '" controls playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture></video></div>' +
         '<p class="vd-fala" hidden></p><p class="vd-erro" hidden>O vídeo não abriu. Ele precisa de internet. Enquanto isso, veja o passo a passo.</p>' +
         (guias.length ? '<div><h3 class="gu-h">Passo a passo escrito</h3><div class="gu-l">' + guias.map(linha).join("") + "</div></div>" : "") + "</div></div>";
-      document.body.appendChild(camadaVideo); $("#shell").inert = true; $("#sheetRoot").inert = true; document.body.style.overflow = "hidden";
+      document.body.appendChild(camadaVideo); $("#shell").inert = true; $("#sheetRoot").inert = true; if (raiz) raiz.inert = true; document.body.style.overflow = "hidden";
       const vd = $("video", camadaVideo), fala = $(".vd-fala", camadaVideo), erro = $(".vd-erro", camadaVideo);
       let falas = [];
       fetch(base + ".json" + VV).then(r => r.ok ? r.json() : []).then(l => { falas = l; legenda(); }).catch(() => {});
@@ -199,7 +200,7 @@
     function fecharVideo() {
       if (!camadaVideo) return;
       $("video", camadaVideo).pause(); camadaVideo.remove(); camadaVideo = null;
-      $("#shell").inert = false; $("#sheetRoot").inert = false; if (!$("#sheetWrap")) document.body.style.overflow = "";
+      $("#shell").inert = !!raiz; $("#sheetRoot").inert = false; if (raiz) raiz.inert = false; if (!raiz && !$("#sheetWrap")) document.body.style.overflow = "";
       if (focoVideo && focoVideo.isConnected) focoVideo.focus({ preventScroll: true });
     }
     // Antes do app.js, para o Esc fechar só o vídeo e não a folha de baixo
@@ -236,8 +237,9 @@
     function boasVindas() {
       const nome = ctx.nome();
       abrirCamada('<div class="bv"><div class="bv-c" data-dialogo><div class="bv-logo">' + I.box + "</div><h2>Que bom ter você aqui" + (nome ? ", " + esc(nome) : "") + "!</h2>" +
-        "<p>Este app cuida do seu estoque, das suas vendas e de quem está te devendo. Quer conhecer as telas? Leva um minuto.</p>" +
-        '<button class="btn btn-primary btn-block" id="bv-sim">Conhecer o app</button><button class="btn btn-line btn-block" id="bv-nao">Agora não</button></div></div>', "Boas-vindas");
+        "<p>Este app cuida do seu estoque, das suas vendas e de quem está te devendo. Comece pelo vídeo, que tem menos de 30 segundos.</p>" +
+        '<button class="bv-v" data-act="video" data-k="inicio"><img src="videos/inicio.jpg' + VV + '" alt="" width="540" height="960"><span class="btn btn-primary">' + play + 'Assistir</span></button>' +
+        '<button class="btn btn-ghost btn-block" id="bv-sim">Conhecer as telas</button><button class="btn btn-line btn-block" id="bv-nao">Agora não</button></div></div>', "Boas-vindas");
       $("#bv-sim").onclick = tour; $("#bv-nao").onclick = sairDoTour;
     }
 
