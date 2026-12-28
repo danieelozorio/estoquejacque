@@ -1,4 +1,4 @@
--- Banco do app Estoque da Jacque.
+-- Banco do app Meu Estoque.
 -- Cole tudo no Supabase em: SQL Editor > New query > Run.
 
 create table if not exists public.itens (
