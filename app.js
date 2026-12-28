@@ -1676,6 +1676,7 @@
       '<div class="summary" id="fv-sum"></div><p class="err" id="fv-err" hidden></p>' +
       '<button class="btn btn-primary btn-block" id="fv-ok">' + I.check + "Confirmar venda</button>",
       sh => {
+        ajuda.ajudaNaFolha(sh, "vender");
         let tocado = false, M;
         const prod = () => S.produtos[$("#fv-prod", sh).value];
         const qtd = () => Math.max(1, parseInt($("#fv-qtd", sh).value, 10) || 1);

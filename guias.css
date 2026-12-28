@@ -54,6 +54,22 @@
 @media (max-width: 345px) { .page-h:has(.btn-icon) .gu-q { display: none; } .page-h h1 { font-size: 1.4rem; } } /* o guia continua no Menu */
 .gu-q svg { width: 28px; height: 28px; border-radius: 50%; background: var(--rose-soft); padding: 4px; }
 
+.gu-q.claro { color: #fff; margin: 0 -6px 0 auto; }
+.gu-q.claro svg { background: rgba(255, 255, 255, .16); }
+.sheet .sh-h .gu-q { margin: 0 auto 0 -8px; }
+
+/* Vídeos */
+#videoRoot { position: relative; z-index: 45; }
+#videoRoot .sheet:focus { outline: 0; }
+.vd { display: flex; justify-content: center; }
+.vd video { display: block; aspect-ratio: 9 / 16; height: min(62vh, 640px); height: min(62dvh, 640px); max-width: 100%; border-radius: 22px; background: #1f1726; box-shadow: var(--shadow); }
+.vd[hidden] { display: none; }
+.vd-fala { min-height: 4.2em; text-align: center; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.vd-fala[hidden] { display: none; }
+.vd-erro { background: var(--amber-soft); border-radius: 16px; padding: 14px 16px; font-weight: 600; }
+.gu-play { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--rose); color: #fff; }
+.gu-play svg { width: 16px; height: 16px; margin-left: 2px; }
+
 /* Boas-vindas */
 #tourRoot { position: fixed; inset: 0; z-index: 50; }
 .bv { position: absolute; inset: 0; overflow-y: auto; display: flex; padding: 20px; background: rgba(24, 12, 28, .72); }
