@@ -104,6 +104,8 @@
     sheet: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 9v12"/></svg>',
     pix: '<svg viewBox="0 0 24 24"><path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/><path d="m7.5 9.5 2.6 2.5-2.6 2.5M16.5 9.5 13.9 12l2.6 2.5"/></svg>',
     card: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>',
     wallet: '<svg viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15V7"/><path d="M16 14h.01"/></svg>'
   };
 
@@ -117,6 +119,9 @@
 
   function readJSON(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  // Aparência: fica só neste aparelho. O index.html lê a mesma chave antes de desenhar a tela.
+  const temaEscuro = () => document.documentElement.classList.contains("escuro");
+  function mudarTema(escuro) { document.documentElement.classList.toggle("escuro", escuro); writeJSON("estoque-jacque:tema", escuro ? "escuro" : "claro"); }
   function saveCache() { writeJSON(cacheKey(), S); }
   function loadCache() { const c = readJSON(cacheKey(), null); COLS.forEach(k => S[k] = (c && c[k]) || {}); }
 
@@ -1807,6 +1812,7 @@
   function fMenu() {
     openSheet("Menu",
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
+      '<span class="field-lbl" id="m-tema-l">Aparência</span><div class="seg" role="group" aria-labelledby="m-tema-l" id="m-tema"><button type="button" data-t="claro" aria-pressed="' + !temaEscuro() + '">' + I.sun + 'Claro</button><button type="button" data-t="escuro" aria-pressed="' + temaEscuro() + '">' + I.moon + "Escuro</button></div>" +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="caixa">' + I.wallet + "Caixa do dia e fechamento</button>" +
       '<button class="btn btn-ghost btn-block" data-act="guias">' + ajuda.icone + "Como usar</button>" +
@@ -1820,6 +1826,8 @@
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
         if (user) $("p b", sh).textContent = user.email;
+        const bts = sh.querySelectorAll("#m-tema button");
+        bts.forEach(b => b.onclick = () => { mudarTema(b.dataset.t === "escuro"); bts.forEach(x => x.setAttribute("aria-pressed", x === b)); });
         $("#m-backup", sh).onclick = () => {
           const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
           const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "estoque-backup-" + today() + ".json"; document.body.appendChild(a); a.click(); a.remove();

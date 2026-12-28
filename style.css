@@ -282,6 +282,8 @@ input:focus, select:focus { border-color: var(--rose); outline: none; box-shadow
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--card); border-radius: 16px; padding: 4px; gap: 4px; box-shadow: var(--shadow-sm); }
 .seg button { border: 0; background: none; border-radius: 12px; padding: 10px 6px; font-weight: 700; font-size: .92rem; color: var(--ink-2); min-height: 48px; }
 .seg button[aria-pressed="true"] { background: var(--plum); color: #fff; }
+#m-tema button { display: flex; align-items: center; justify-content: center; gap: 8px; }
+#m-tema svg { width: 20px; height: 20px; }
 .err { color: var(--red); font-weight: 700; font-size: .92rem; }
 .summary { background: var(--card); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow-sm); }
 .summary .ln { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; color: var(--ink-2); font-size: .92rem; }
