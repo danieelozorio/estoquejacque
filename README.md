@@ -1,4 +1,4 @@
-# Estoque da Jacque
+# Meu Estoque
 
 App de celular para controlar o estoque de produtos Natura e O Boticário, as clientes com parcelas e os ciclos de pedido.
 

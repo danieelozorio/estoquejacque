@@ -3,7 +3,10 @@
 
   /* ================= helpers ================= */
   const CFG = window.ESTOQUE_CONFIG || {};
-  const NOME = CFG.nome || "Jacque";
+  const APP = CFG.app || "Meu Estoque";
+  // Nome de quem está usando. Fica na conta (user_metadata.nome); vazio até a pessoa preencher.
+  let NOME = "";
+  const lerNome = (u) => { NOME = String((u && u.user_metadata && u.user_metadata.nome) || "").trim(); };
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -166,7 +169,7 @@
   function linkParabens(c) {
     const dig = String(c.telefone || "").replace(/\D/g, ""); if (dig.length < 10) return "";
     const num = dig.length <= 11 ? "55" + dig : dig;
-    return "https://wa.me/" + num + "?text=" + encodeURIComponent("Feliz aniversário, " + String(c.nome).split(" ")[0] + "! Muitas felicidades. Um beijo, " + NOME + ".");
+    return "https://wa.me/" + num + "?text=" + encodeURIComponent("Feliz aniversário, " + String(c.nome).split(" ")[0] + "! Muitas felicidades. Um beijo" + (NOME ? ", " + NOME : "") + ".");
   }
   function garantirCodigos() {
     const sem = clientes().filter(c => !c.codigo).sort((a, b) => a.id.localeCompare(b.id));
@@ -249,7 +252,7 @@
     const unidades = ps.reduce((s, p) => s + (Number(p.qtd) || 0), 0);
     const aReceber = cs.reduce((s, c) => s + devido(c), 0);
     const baixos = ps.filter(isLow).length;
-    let h = '<header class="hero"><div class="hero-in"><div class="top"><div><div class="hello">' + greeting() + ",</div><h1>" + esc(NOME) + '</h1></div><button class="menu" data-act="menu" aria-label="Menu">' + I.menu + "</button></div>" + syncTag() + "</div></header>";
+    let h = '<header class="hero"><div class="hero-in"><div class="top"><div><div class="hello">' + (NOME ? greeting() + "," : esc(APP)) + "</div><h1>" + (NOME ? esc(NOME) : greeting() + "!") + '</h1></div><button class="menu" data-act="menu" aria-label="Menu">' + I.menu + "</button></div>" + syncTag() + "</div></header>";
     h += '<div class="wrap lift">';
     h += '<div class="stats">' +
       '<button class="stat" data-act="go" data-tab="estoque"><span class="lbl">Estoque</span><span class="val num">' + unidades + '</span><span class="sub">' + ps.length + (ps.length === 1 ? " produto" : " produtos") + "</span></button>" +
@@ -262,6 +265,8 @@
       '<button class="q q3" data-act="novo-produto"><span class="i">' + I.plus + "</span>Novo produto</button>" +
       '<button class="q q4" data-act="go" data-tab="relatorios"><span class="i">' + I.chart + "</span>Relatórios</button></div>";
     h += '<button class="foto-cta" data-act="ler-foto"><span class="i">' + I.camera + '</span><span class="tx"><b>Preencher por foto</b><span>Tire foto do pedido, da nota ou da ficha e o app preenche</span></span><span class="att-go">' + I.chev + "</span></button>";
+
+    if (user && !NOME) h += '<div class="install"><div class="tx"><b>Como você se chama?</b><span>Seu nome aparece aqui no início e nas mensagens para as clientes.</span></div><button class="btn btn-primary" data-act="meu-nome">Colocar</button></div>';
 
     const aniv = aniversariantes(7);
     if (aniv.length) {
@@ -1217,6 +1222,7 @@
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="relatorios">' + I.chart + "Relatórios</button>" +
       '<button class="btn btn-ghost btn-block" data-act="ler-foto">' + I.camera + "Preencher por foto</button>" +
+      (user ? '<button class="btn btn-ghost btn-block" data-act="meu-nome">' + I.pencil + (NOME ? "Mudar meu nome" : "Colocar meu nome") + "</button>" : "") +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
@@ -1230,6 +1236,24 @@
       });
   }
 
+
+  function fNome() {
+    openSheet("Seu nome",
+      '<label class="field">Como podemos te chamar?<span class="hint">Aparece no início do app e nas mensagens para as clientes.</span><input type="text" id="fn-nome" maxlength="30" autocomplete="given-name" value="' + esc(NOME) + '"></label>' +
+      '<p class="err" id="fn-err" hidden></p><button class="btn btn-primary btn-block" id="fn-ok">' + I.check + "Salvar nome</button>",
+      sh => {
+        const btn = $("#fn-ok", sh);
+        btn.onclick = async () => {
+          const nome = $("#fn-nome", sh).value.trim();
+          if (!nome) return showErr(sh, "#fn-err", "Escreva o seu nome.");
+          btn.disabled = true;
+          let r; try { r = await sb.auth.updateUser({ data: { nome } }); } catch (e) { r = { error: e }; }
+          btn.disabled = false;
+          if (r.error) return showErr(sh, "#fn-err", "Não deu para salvar. Confira a internet e tente de novo.");
+          user = r.data.user; lerNome(user); closeSheet(); render(); toast("Nome salvo");
+        };
+      });
+  }
 
   /* ================= instalar ================= */
   let promptInstalar = null;
@@ -1250,7 +1274,7 @@
   function baixarAtalho() {
     const txt = "[InternetShortcut]\r\nURL=" + SITE + "\r\nIconIndex=0\r\nIconFile=" + SITE + "icons/icon.ico\r\n";
     const blob = new Blob([txt], { type: "application/octet-stream" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Estoque da " + NOME + ".url"; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = APP + ".url"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast("Atalho baixado. Arraste da pasta Downloads para a área de trabalho.");
   }
@@ -1283,6 +1307,7 @@
     switch (a) {
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
+      case "meu-nome": fNome(); break;
       case "ler-foto": fLerFoto(); break;
       case "novo-boleto": fBoleto(null); break;
       case "ver-boleto": fBoleto(id); break;
@@ -1340,8 +1365,8 @@
   function showLogin(modo) {
     $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
     const criar = modo === "criar";
-    L.innerHTML = '<div class="login-in"><div class="logo">' + I.box + "</div><div><h1>Estoque da " + esc(NOME) + '</h1><p class="lead">Produtos, clientes e ciclos da Natura e do Boticário, no seu celular.</p></div>' +
-      '<form id="lf" novalidate><label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
+    L.innerHTML = '<div class="login-in"><div class="logo">' + I.box + "</div><div><h1>" + esc(APP) + '</h1><p class="lead">Produtos, clientes e ciclos da Natura e do Boticário, no seu celular.</p></div>' +
+      '<form id="lf" novalidate>' + (criar ? '<label class="field">Seu nome<input type="text" id="l-nome" maxlength="30" autocomplete="given-name" placeholder="Ex: Maria"></label>' : "") + '<label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
       '<label class="field">Senha<input type="password" id="l-senha" autocomplete="' + (criar ? "new-password" : "current-password") + '" placeholder="' + (criar ? "Pelo menos 6 letras ou números" : "Sua senha") + '"></label>' +
       '<p class="err" id="l-err" hidden></p><button class="btn btn-primary btn-block" type="submit">' + (criar ? "Criar minha conta" : "Entrar") + "</button>" +
       '<button type="button" class="switch" id="l-sw">' + (criar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta") + "</button></form>" +
@@ -1351,8 +1376,10 @@
       e.preventDefault();
       const email = $("#l-email").value.trim(), senha = $("#l-senha").value, err = $("#l-err"); err.hidden = true;
       if (!email || !senha) { err.textContent = "Preencha o e-mail e a senha."; err.hidden = false; return; }
+      const nome = criar ? $("#l-nome").value.trim() : "";
+      if (criar && !nome) { err.textContent = "Escreva o seu nome."; err.hidden = false; return; }
       const btn = $("#lf button[type=submit]"); btn.disabled = true; btn.textContent = "Aguarde…";
-      const r = criar ? await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password: senha });
+      const r = criar ? await sb.auth.signUp({ email, password: senha, options: { data: { nome }, emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password: senha });
       btn.disabled = false; btn.textContent = criar ? "Criar minha conta" : "Entrar";
       if (r.error) {
         const m = r.error.message || "";
@@ -1364,10 +1391,12 @@
   }
 
   async function enter(u) {
-    user = u; $("#login").hidden = true; $("#shell").hidden = false;
+    user = u; lerNome(u); $("#login").hidden = true; $("#shell").hidden = false;
     loadCache(); render();
     try { await flush(); await fetchAll(); setOnline(true); } catch (e) { setOnline(false); }
     garantirCodigos(); render();
+    // Pega o nome mais novo, caso tenha sido trocado em outro aparelho.
+    try { const { data } = await sb.auth.getUser(); if (data.user && user && data.user.id === user.id) { user = data.user; lerNome(user); render(); } } catch (e) {}
   }
 
   async function boot() {
@@ -1376,7 +1405,7 @@
     if (data.session) enter(data.session.user); else showLogin("entrar");
     sb.auth.onAuthStateChange((ev, session) => {
       if (session && (!user || user.id !== session.user.id)) enter(session.user);
-      if (!session && user) { user = null; COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
+      if (!session && user) { user = null; NOME = ""; COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
     });
   }
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
