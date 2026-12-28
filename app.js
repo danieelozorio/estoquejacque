@@ -76,6 +76,7 @@
     boleto: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 9v6M10 9v6M13 9v6M17 9v6"/></svg>',
     copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    list: '<svg viewBox="0 0 24 24"><path d="M11 6h10M11 12h10M11 18h10"/><path d="m3 6 1.5 1.5L7.5 4.5M3 12l1.5 1.5 3-3M3 18l1.5 1.5 3-3"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
     checkCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -104,6 +105,8 @@
     sheet: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 9v12"/></svg>',
     pix: '<svg viewBox="0 0 24 24"><path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/><path d="m7.5 9.5 2.6 2.5-2.6 2.5M16.5 9.5 13.9 12l2.6 2.5"/></svg>',
     card: '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>',
     wallet: '<svg viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15V7"/><path d="M16 14h.01"/></svg>'
   };
 
@@ -117,6 +120,9 @@
 
   function readJSON(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function writeJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  // Aparência: fica só neste aparelho. O index.html lê a mesma chave antes de desenhar a tela.
+  const temaEscuro = () => document.documentElement.classList.contains("escuro");
+  function mudarTema(escuro) { document.documentElement.classList.toggle("escuro", escuro); writeJSON("estoque-jacque:tema", escuro ? "escuro" : "claro"); }
   function saveCache() { writeJSON(cacheKey(), S); }
   function loadCache() { const c = readJSON(cacheKey(), null); COLS.forEach(k => S[k] = (c && c[k]) || {}); }
 
@@ -164,6 +170,14 @@
     q.push(op); writeJSON(queueKey(), q); flush();
   }
   function put(col, id, data) { S[col][id] = data; saveCache(); render(); if (sb) enqueue({ t: "put", col, id, data }); }
+  // Vários itens de uma vez: grava e redesenha uma vez só (cadastro em lista e preços).
+  function putMany(col, itens) {
+    if (!itens.length) return;
+    itens.forEach(([id, data]) => S[col][id] = data); saveCache(); render();
+    if (!sb) return;
+    const ids = new Set(itens.map(x => x[0]));
+    writeJSON(queueKey(), readJSON(queueKey(), []).filter(x => !(x.col === col && ids.has(x.id))).concat(itens.map(([id, data]) => ({ t: "put", col, id, data })))); flush();
+  }
   function del(col, id) { delete S[col][id]; saveCache(); render(); if (sb) enqueue({ t: "del", col, id }); }
   function setOnline(v) { if (online !== v) { online = v; render(); } }
   window.addEventListener("online", flush);
@@ -342,12 +356,17 @@
   function vEstoque() {
     const all = produtos();
     let h = '<div class="wrap page-top"><div class="page-h"><h1>Estoque</h1><button class="btn btn-dark" data-act="novo-produto">' + I.plus + "Produto</button></div>";
-    if (!all.length) return h + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos " + juntar(MINHAS.map(m => DA[m])) + " com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar primeiro produto") + "</div>";
+    const pend = Object.keys(lerRascunho()).length;
+    const cta = '<button class="foto-cta ls-cta" data-act="lista"><span class="i">' + I.list + '</span><span class="tx"><b>Cadastrar em lista</b><span>' + (pend ? "Você marcou " + pend + (pend === 1 ? " produto" : " produtos") + " e ainda não salvou" : "Marque tudo o que você tem em casa de uma vez") + '</span></span><span class="att-go">' + I.chev + "</span></button>";
+    if (!all.length) return h + cta + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos " + juntar(MINHAS.map(m => DA[m])) + " com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar um produto") + "</div>";
+    const semP = all.filter(faltaPreco).length;
     const l = all.filter(p => (filtro === "todas" || (filtro === "acabando" ? isLow(p) : marcaKey(p.marca) === filtro)) && (!busca || norm(p.nome).includes(norm(busca))));
     const nLow = all.filter(isLow).length;
+    h += cta;
     h += '<label class="search">' + I.search + '<input type="search" id="busca" placeholder="Procurar produto" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar produto"></label>';
     h += '<div class="pills" role="group">' + [["todas", "Todos · " + all.length], ...MINHAS.map(m => [m, CURTA[m]]), ["acabando", "Acabando · " + nLow]].map(([k, t]) =>
       '<button class="pill" data-act="filtro" data-k="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + "</button>").join("") + "</div>";
+    if (semP) h += '<div class="ls-semp"><span>' + semP + (semP === 1 ? " produto" : " produtos") + ' sem preço</span><button class="lnk" data-act="precos">Preencher preços</button></div>';
     if (!l.length) h += '<div class="empty"><p>Nenhum produto encontrado.</p></div>';
     h += '<div class="list">' + l.map(prodCard).join("") + "</div></div>";
     return h;
@@ -1258,7 +1277,11 @@
     document.body.style.overflow = "hidden";
     if (onMount) onMount($(".sheet"));
   }
-  function closeSheet() { $("#sheetRoot").innerHTML = ""; document.body.style.overflow = ""; }
+  function closeSheet() {
+    const eraLista = $("#sheetRoot .ls");
+    $("#sheetRoot").innerHTML = ""; document.body.style.overflow = "";
+    if (eraLista && tab === "estoque") render(); // mostra no botão o que ficou marcado sem salvar
+  }
   let toastT;
   function toast(msg) {
     const r = $("#toastRoot"); r.innerHTML = '<div class="toast">' + I.checkCircle + "<span></span></div>"; r.querySelector("span").textContent = msg;
@@ -1432,10 +1455,164 @@
         }
       });
   }
+  /* ---------- cadastro em lista ----------
+     O que foi marcado fica guardado no aparelho até salvar, para não se perder se a folha fechar sem querer.
+     Formato: { nome sem acento: { nome, marca, n } }. O número sempre soma ao que já está no estoque. */
+  const rascunhoKey = () => cacheKey() + ":lista";
+  const lerRascunho = () => Object.fromEntries(Object.entries(readJSON(rascunhoKey(), {})).filter(([, x]) => x && x.n > 0 && usoMarca(x.marca)));
+  const faltaPreco = (p) => !temCusto(p.custo) || !p.preco;
+  const MAX_LISTA = 999;
+  // Linhas do catálogo da marca. Produto que a pessoa cadastrou com outro nome entra na linha dele,
+  // para ela ver que já tem e não cadastrar de novo.
+  function linhasDaMarca(m) {
+    const ls = [], por = {}, nomes = new Set();
+    (window.CATALOGO || []).forEach(c => {
+      if (c.marca !== m) return;
+      if (!por[c.linha]) ls.push(por[c.linha] = { linha: c.linha, cat: c.cat, itens: [] });
+      por[c.linha].itens.push({ nome: c.nome, marca: m }); nomes.add(norm(c.nome));
+    });
+    const palavras = (t) => " " + norm(t).replace(/[^a-z0-9]+/g, " ").trim() + " ";
+    const porTamanho = ls.slice().sort((a, b) => b.linha.length - a.linha.length), outros = [];
+    produtos().forEach(p => {
+      if (p.marca !== m || nomes.has(norm(p.nome))) return;
+      const l = porTamanho.find(x => palavras(p.nome).includes(palavras(x.linha)));
+      if (l) l.itens.unshift({ nome: p.nome, marca: m }); else outros.push({ nome: p.nome, marca: m });
+    });
+    if (outros.length) ls.unshift({ linha: "Outros que você cadastrou", cat: "Seus produtos", itens: outros });
+    return ls;
+  }
+  function fLista() {
+    const marcados = lerRascunho(), tenho = {}, linhas = {};
+    todosProdutos().forEach(p => { tenho[norm(p.nome)] = Number(p.qtd) || 0; });
+    MINHAS.forEach(m => linhas[m] = linhasDaMarca(m));
+    let marca = MINHAS.includes(filtro) ? filtro : MINHAS[0], aberta = "", soMarcados = false;
+    const nPend = Object.keys(marcados).length;
+    openSheet("Cadastrar em lista",
+      '<div class="ls"><p class="ls-exp">Toque no <b>+</b> para cada unidade que você tem em casa. O número <b>soma</b> ao que já está no estoque.</p>' +
+      (nPend ? '<div class="ls-pend" id="ls-pend"><span>Continuando de onde você parou: ' + nPend + (nPend === 1 ? " produto marcado." : " produtos marcados.") + '</span><button type="button" class="lnk" id="ls-limpar">Limpar</button></div>' : "") +
+      '<label class="search">' + I.search + '<input type="search" id="ls-busca" placeholder="Procurar produto ou linha" autocomplete="off" aria-label="Procurar produto ou linha"></label>' +
+      (MINHAS.length > 1 ? '<div class="seg" role="group" aria-label="Marca" id="ls-marcas">' + MINHAS.map(m => '<button type="button" data-m="' + m + '">' + CURTA[m] + "</button>").join("") + "</div>" : "") +
+      '<div id="ls-corpo"></div></div>' +
+      '<div class="ls-pe"><button type="button" class="ls-tot" id="ls-tot" aria-pressed="false"></button><button type="button" class="btn btn-primary" id="ls-ok">' + I.check + "Salvar</button></div>",
+      sh => {
+        const corpo = $("#ls-corpo", sh), campo = $("#ls-busca", sh), info = {};
+        const qtd = (k) => marcados[k] ? marcados[k].n : 0;
+        const situacao = (k) => { const n = qtd(k), t = tenho[k]; return t === undefined ? "" : n ? "Tem " + t + ", vai ficar com " + (t + n) : t ? "Você já tem " + t : "Acabou no estoque"; };
+        const linhaProd = (x, comMarca) => {
+          const k = norm(x.nome), n = qtd(k); info[k] = x;
+          return '<div class="ls-p' + (n ? " on" : "") + '" data-k="' + esc(k) + '"><div class="ls-n"><b>' + esc(x.nome) + "</b>" + (comMarca ? chipMarca(x.marca) : "") + '<span class="ls-s">' + situacao(k) + '</span></div><div class="ls-q"><button type="button" data-d="-1" aria-label="Tirar 1 de ' + esc(x.nome) + '">' + I.minus + '</button><input type="number" inputmode="numeric" min="0" max="' + MAX_LISTA + '" value="' + (n || "") + '" aria-label="Quantidade de ' + esc(x.nome) + '"><button type="button" class="mais" data-d="1" aria-label="Colocar 1 de ' + esc(x.nome) + '">' + I.plus + "</button></div></div>";
+        };
+        const naLinha = (l) => l.itens.reduce((s, x) => s + (qtd(norm(x.nome)) ? 1 : 0), 0);
+        const contaLinha = (l) => { const n = naLinha(l); return n ? n + (n === 1 ? " marcado" : " marcados") : l.itens.length + (l.itens.length === 1 ? " produto" : " produtos"); };
+        function rodape() {
+          const v = Object.values(marcados), u = v.reduce((s, x) => s + x.n, 0), t = $("#ls-tot", sh);
+          t.innerHTML = v.length ? '<b class="num">' + u + (u === 1 ? " unidade" : " unidades") + "</b><span>" + (soMarcados ? "Voltar para a lista" : v.length === 1 ? "Ver o produto marcado" : "Ver os " + v.length + " marcados") + "</span>" : "<span>Nada marcado ainda</span>";
+          t.disabled = !v.length; t.setAttribute("aria-pressed", soMarcados); $("#ls-ok", sh).disabled = !v.length;
+        }
+        function desenhar() {
+          const q = norm(campo.value).split(/\s+/).filter(Boolean), segM = $("#ls-marcas", sh); let h = "";
+          if (segM) { segM.hidden = soMarcados || q.length > 0; segM.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === marca)); }
+          if (soMarcados) h = '<h3 class="ls-h">Marcados para entrar no estoque</h3><div class="ls-l">' + Object.values(marcados).map(x => linhaProd(x, MINHAS.length > 1)).join("") + "</div>";
+          else if (q.length) {
+            const achados = [];
+            MINHAS.forEach(m => linhas[m].forEach(l => l.itens.forEach(x => { const t = norm(x.nome + " " + l.linha + " " + l.cat + " " + MARCAS[m]); if (q.every(w => t.includes(w))) achados.push(x); })));
+            const nome = campo.value.trim().replace(/\s+/g, " "), max = 60;
+            if (achados.length) h += '<div class="ls-l">' + achados.slice(0, max).map(x => linhaProd(x, MINHAS.length > 1)).join("") + "</div>";
+            if (achados.length > max) h += '<p class="ls-exp">Mostrando ' + max + " de " + achados.length + ". Escreva mais um pedaço do nome.</p>";
+            if (nome.length > 2 && !achados.some(x => norm(x.nome) === norm(nome))) h += '<div class="ls-novo"><span>' + (achados.length ? "Não é nenhum desses?" : "Esse não está na lista.") + ' Coloque com o nome que você escreveu:</span><b>' + esc(nome) + '</b><div class="ls-nm">' + MINHAS.map(m => '<button type="button" class="btn btn-ghost btn-sm" data-novo="' + m + '">' + I.plus + CURTA[m] + "</button>").join("") + "</div></div>";
+          } else {
+            const cats = [...new Set(linhas[marca].map(l => l.cat))];
+            h = cats.map(c => '<h3 class="ls-h">' + esc(c) + "</h3>" + linhas[marca].filter(l => l.cat === c).map(l => {
+              const ab = aberta === l.linha;
+              return '<div class="ls-g' + (ab ? " aberta" : "") + '"><button type="button" class="ls-gb" data-l="' + esc(l.linha) + '" aria-expanded="' + ab + '"><b>' + esc(l.linha) + '</b><span class="ls-c' + (naLinha(l) ? " on" : "") + '">' + contaLinha(l) + "</span>" + I.down + "</button>" + (ab ? '<div class="ls-l">' + l.itens.map(x => linhaProd(x)).join("") + "</div>" : "") + "</div>";
+            }).join("")).join("");
+          }
+          corpo.innerHTML = h; rodape();
+        }
+        // Muda só a linha tocada, para não perder a rolagem nem o foco
+        function marcar(el, n, digitando) {
+          const k = el.dataset.k; n = Math.max(0, Math.min(MAX_LISTA, n || 0));
+          if (n) marcados[k] = { nome: info[k].nome, marca: info[k].marca, n }; else delete marcados[k];
+          writeJSON(rascunhoKey(), marcados);
+          el.classList.toggle("on", n > 0 || !!digitando); if (!digitando) $("input", el).value = n || "";
+          $(".ls-s", el).textContent = situacao(k);
+          const g = el.closest(".ls-g");
+          if (g) { const l = linhas[marca].find(x => x.linha === aberta), c = $(".ls-c", g); c.textContent = contaLinha(l); c.classList.toggle("on", naLinha(l) > 0); }
+          rodape();
+        }
+        corpo.onclick = (e) => {
+          const b = e.target.closest("button"); if (!b) return;
+          if (b.dataset.l !== undefined) {
+            aberta = aberta === b.dataset.l ? "" : b.dataset.l; desenhar();
+            const g = [...corpo.querySelectorAll(".ls-gb")].find(x => x.dataset.l === b.dataset.l);
+            g.focus({ preventScroll: true });
+            // Fechar a linha de cima empurra a tela; traz a linha tocada de volta
+            if (aberta) g.scrollIntoView({ block: "start" });
+          } else if (b.dataset.novo) {
+            const nome = campo.value.trim().replace(/\s+/g, " "), k = norm(nome), m = b.dataset.novo;
+            if (!linhas[m].some(l => l.itens.some(x => norm(x.nome) === k))) {
+              let o = linhas[m].find(l => l.cat === "Seus produtos");
+              if (!o) linhas[m].unshift(o = { linha: "Outros que você cadastrou", cat: "Seus produtos", itens: [] });
+              o.itens.push({ nome, marca: m });
+            }
+            marcados[k] = { nome, marca: m, n: qtd(k) + 1 }; writeJSON(rascunhoKey(), marcados); desenhar();
+          } else if (b.dataset.d) {
+            const el = b.closest(".ls-p"); marcar(el, qtd(el.dataset.k) + Number(b.dataset.d));
+            if (!qtd(el.dataset.k)) $(".mais", el).focus({ preventScroll: true });
+          }
+        };
+        corpo.addEventListener("input", e => { const el = e.target.closest(".ls-p"); if (el) marcar(el, parseInt(e.target.value, 10), true); });
+        corpo.addEventListener("change", e => { const el = e.target.closest(".ls-p"); if (el) marcar(el, parseInt(e.target.value, 10)); });
+        campo.oninput = () => { soMarcados = false; desenhar(); };
+        if ($("#ls-marcas", sh)) $("#ls-marcas", sh).onclick = (e) => { const b = e.target.closest("button"); if (b) { marca = b.dataset.m; aberta = ""; desenhar(); } };
+        $("#ls-tot", sh).onclick = () => { soMarcados = !soMarcados; campo.value = ""; desenhar(); sh.scrollTop = 0; };
+        if (nPend) $("#ls-limpar", sh).onclick = () => { Object.keys(marcados).forEach(k => delete marcados[k]); writeJSON(rascunhoKey(), {}); $("#ls-pend", sh).remove(); soMarcados = false; desenhar(); };
+        $("#ls-ok", sh).onclick = () => {
+          const v = Object.entries(marcados), por = {}; if (!v.length) return;
+          todosProdutos().forEach(p => { if (!por[norm(p.nome)]) por[norm(p.nome)] = p.id; });
+          let u = 0;
+          const itens = v.map(([k, x]) => {
+            u += x.n; const id = por[k];
+            return id ? [id, Object.assign({}, S.produtos[id], { qtd: (Number(S.produtos[id].qtd) || 0) + x.n })]
+              : [uid(), { nome: x.nome, marca: x.marca, qtd: x.n, preco: 0, custo: null, minimo: 1, foto: "", criadoEm: today() }];
+          });
+          writeJSON(rascunhoKey(), {}); putMany("produtos", itens);
+          const feito = u + (u === 1 ? " unidade entrou" : " unidades entraram") + " no estoque";
+          closeSheet(); if (tab !== "estoque") irPara("estoque");
+          const sem = itens.map(x => x[0]).filter(id => faltaPreco(S.produtos[id]));
+          // O aviso flutuante taparia o botão dos preços, então ali o texto vai dentro da folha
+          if (sem.length) fPrecos(sem, feito); else toast(feito);
+        };
+        desenhar();
+      });
+  }
+  // Preço de custo e de venda de vários produtos na mesma tela. Em branco = não muda nada.
+  function fPrecos(ids, aposLista) {
+    const l = ids.filter(id => S.produtos[id]).map(id => Object.assign({ id }, S.produtos[id])).sort((a, b) => norm(a.nome).localeCompare(norm(b.nome)));
+    if (!l.length) return closeSheet();
+    openSheet(aposLista ? "Quer pôr os preços agora?" : "Preencher preços",
+      '<p style="color:var(--ink-2)">' + (aposLista ? '<b style="color:var(--green)">Salvo! ' + aposLista + ".</b> " : "") + "Custo é quanto você pagou por uma unidade, e é ele que faz o app calcular o seu lucro. O que não lembrar, deixe em branco.</p>" +
+      '<div class="cu">' + l.map((p, i) => '<div class="ls-pr"><b>' + esc(p.nome) + '</b><div class="row"><label class="field">Custo<input type="text" inputmode="decimal" data-i="' + i + '" data-c="custo" value="' + custoInput(p.custo) + '" placeholder="R$ 0,00"></label><label class="field">Venda<input type="text" inputmode="decimal" data-i="' + i + '" data-c="preco" value="' + moneyInput(p.preco) + '" placeholder="R$ 0,00"></label></div></div>').join("") + "</div>" +
+      '<div class="ls-pe col"><button type="button" class="btn btn-primary btn-block" id="pr-ok">' + I.check + "Salvar preços</button>" + (aposLista ? '<button type="button" class="btn btn-ghost btn-block" data-act="fechar">Deixar para depois</button>' : "") + "</div>",
+      sh => {
+        $("#pr-ok", sh).onclick = () => {
+          const muda = {};
+          sh.querySelectorAll(".ls-pr input").forEach(inp => {
+            const p = l[+inp.dataset.i], c = inp.dataset.c, v = lerCusto(inp.value);
+            if (v === null || v === p[c] || !S.produtos[p.id]) return;
+            (muda[p.id] = muda[p.id] || {})[c] = v;
+          });
+          const itens = Object.entries(muda).map(([id, m]) => [id, Object.assign({}, S.produtos[id], m)]);
+          if (!itens.length) return toast("Preencha pelo menos um preço");
+          putMany("produtos", itens); closeSheet(); toast(itens.length === 1 ? "Preço salvo" : "Preços de " + itens.length + " produtos salvos");
+        };
+      });
+  }
   function fProduto(id, preNome) {
     const p = id ? S.produtos[id] : null;
     let foto = p && p.foto ? p.foto : "";
     openSheet(p ? "Editar produto" : "Novo produto",
+      (p ? "" : '<div class="ls-semp"><span>Tem vários para colocar?</span><button type="button" class="lnk" data-act="lista">Cadastrar em lista</button></div>') +
       '<div class="field"><label for="fp-nome">Nome do produto</label><span class="hint">Digite um pedaço do nome e escolha na lista.</span><div class="ac"><input type="text" id="fp-nome" autocomplete="off" value="' + esc(p ? p.nome : preNome || "") + '" placeholder="Ex: kaiak, tododia, lily…"><div class="ac-list" id="fp-sug" hidden></div></div></div>' +
       '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (MINHAS.includes(filtro) ? filtro : MINHAS[0])) + "</label>" +
       '<div class="field">Foto<div class="photo"><div class="ph" id="fp-ph"></div><div class="ph-acts"><label class="btn btn-soft" for="fp-file">' + I.camera + 'Tirar foto</label><input type="file" id="fp-file" accept="image/*" capture="environment" hidden><label class="btn btn-ghost" for="fp-gal">' + I.image + 'Escolher da galeria</label><input type="file" id="fp-gal" accept="image/*" hidden>' +
@@ -1807,6 +1984,7 @@
   function fMenu() {
     openSheet("Menu",
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
+      '<span class="field-lbl" id="m-tema-l">Aparência</span><div class="seg" role="group" aria-labelledby="m-tema-l" id="m-tema"><button type="button" data-t="claro" aria-pressed="' + !temaEscuro() + '">' + I.sun + 'Claro</button><button type="button" data-t="escuro" aria-pressed="' + temaEscuro() + '">' + I.moon + "Escuro</button></div>" +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="caixa">' + I.wallet + "Caixa do dia e fechamento</button>" +
       '<button class="btn btn-ghost btn-block" data-act="guias">' + ajuda.icone + "Como usar</button>" +
@@ -1820,6 +1998,8 @@
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
         if (user) $("p b", sh).textContent = user.email;
+        const bts = sh.querySelectorAll("#m-tema button");
+        bts.forEach(b => b.onclick = () => { mudarTema(b.dataset.t === "escuro"); bts.forEach(x => x.setAttribute("aria-pressed", x === b)); });
         $("#m-backup", sh).onclick = () => {
           const blob = new Blob([JSON.stringify(S, null, 2)], { type: "application/json" });
           const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "estoque-backup-" + today() + ".json"; document.body.appendChild(a); a.click(); a.remove();
@@ -1946,6 +2126,8 @@
       case "go": closeSheet(); tab = b.dataset.tab; busca = ""; if (b.dataset.low) filtro = "acabando"; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); break;
       case "vender": fVenda(id); break;
       case "novo-produto": fProduto(); break;
+      case "lista": fLista(); break;
+      case "precos": fPrecos(produtos().filter(faltaPreco).map(p => p.id)); break;
       case "editar-produto": fProduto(id); break;
       case "mais": case "menos": {
         const p = S.produtos[id]; if (!p) break;

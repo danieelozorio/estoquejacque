@@ -1,0 +1,134 @@
+/* Modo escuro. Vale quando o <html> tem a classe "escuro" (escolha feita no Menu, em Aparência).
+   Primeiro as cores gerais; depois só o que tem cor clara escrita direto em style.css e guias.css. */
+.escuro {
+  --ink: #f4eef7;
+  --ink-2: #c5b9ce;
+  --ink-3: #a497af;
+  --bg: #161019;
+  --card: #231b29;
+  --line: #3b3143;
+  --plum: #7a4079;
+  --plum-2: #5a2c56;
+  --rose: #ff86b1;
+  --rose-2: #f0568f;
+  --rose-soft: #45202f;
+  --natura: #ffa866;
+  --natura-soft: #40281a;
+  --boti: #63d39b;
+  --boti-soft: #17372a;
+  --avon: #c3a3f7;
+  --avon-soft: #33264c;
+  --red: #ff8a85;
+  --red-soft: #472226;
+  --amber: #f8c063;
+  --amber-soft: #3f2f16;
+  --green: #63d39b;
+  --green-soft: #17372a;
+  --border: rgba(255, 255, 255, .07);
+  --shadow-sm: 0 2px 6px -2px rgba(0, 0, 0, .4);
+  --shadow: 0 10px 28px -14px rgba(0, 0, 0, .7);
+  --shadow-lg: 0 24px 48px -20px rgba(0, 0, 0, .8);
+  /* fundos usados só aqui */
+  --baixo: #2c2333;
+  --festa: linear-gradient(150deg, #4a2034, #472c1e);
+  --azul: #8cc6f5;
+  --azul-soft: #1a2c3e;
+  --marcado: #3a2640;
+  color-scheme: dark;
+}
+.escuro body { background: radial-gradient(900px 500px at 100% -10%, #33182b 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+
+/* Fundo forte com texto branco: as cores de texto do escuro são claras demais para isso */
+.escuro .btn-red, .escuro .badge, .escuro .q-n { background: #c93434; }
+.escuro .q-n { border-color: var(--card); }
+.escuro .chip.bday-chip-today, .escuro .gp-it.agora .gp-ic { background: #c2185b; }
+.escuro .mk-i.natura input:checked ~ .mk-c { background: #c2570c; border-color: #c2570c; }
+.escuro .mk-i.boticario input:checked ~ .mk-c { background: #18794e; border-color: #18794e; }
+.escuro .mk-i.avon input:checked ~ .mk-c { background: #6b3fb5; border-color: #6b3fb5; }
+.escuro .toggle input:checked { background: #23935f; }
+.escuro .btn-dark, .escuro .cod, .escuro .pill[aria-pressed="true"] { background: linear-gradient(150deg, #7a4079, #552a53); }
+
+.escuro .login .logo { background: linear-gradient(150deg, #f0568f, #c2185b); }
+
+/* Ameixa usada em texto e contorno */
+.escuro .pay-dt, .escuro .chip.plum { color: #e2bfe4; }
+.escuro .chip.plum { background: #402a44; }
+.escuro .cal-d.hoje { box-shadow: inset 0 0 0 2px #c08cc2; }
+.escuro .cal-d.tem.hoje { box-shadow: none; }
+.escuro .cal-d.sel { outline-color: #c08cc2; }
+.escuro .nv-tile[aria-pressed="true"] { border-color: #c08cc2; }
+.escuro .foto-tipo[aria-pressed="true"], .escuro .nv-pick button[aria-pressed="true"] { border-color: #c08cc2; box-shadow: inset 0 0 0 1.5px #c08cc2; background: var(--marcado); }
+
+/* Barra de baixo, folha e avisos */
+.escuro .tabs { background: rgba(35, 27, 41, .92); border-color: rgba(255, 255, 255, .09); box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .8); }
+.escuro .sheet .handle { background: #54475e; }
+.escuro .sheet-wrap { background: rgba(0, 0, 0, .62); }
+.escuro .toast { background: linear-gradient(150deg, #5a2c56, #3d1f3d); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 30px -8px rgba(0, 0, 0, .8); }
+.escuro .ac-list { box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .8); }
+
+/* Fundos suaves dentro dos cartões */
+.escuro .qty, .escuro .stepper, .escuro .track, .escuro .toggle, .escuro .rk-bar, .escuro .gp-bar, .escuro .gp-ic, .escuro .cx-tr:nth-of-type(even) { background: var(--baixo); }
+.escuro .gp-it.ok .gp-ic { background: var(--green-soft); }
+.escuro .stepper button { background: #3b3044; }
+.escuro .prod.low .qty { background: var(--red-soft); border-color: rgba(255, 138, 133, .25); }
+.escuro .prod.low { box-shadow: 0 0 0 1.5px rgba(255, 138, 133, .4), var(--shadow); }
+.escuro .att-ico.red { background: var(--red-soft); }
+.escuro .att-ico.amber { background: var(--amber-soft); }
+.escuro .att-ico.green { background: var(--green-soft); }
+.escuro .pay-ico { background: var(--green-soft); color: var(--green); }
+.escuro .prod .thumb.ph.natura { background: var(--natura-soft); }
+.escuro .prod .thumb.ph.boticario { background: var(--boti-soft); }
+.escuro .prod .thumb.ph.avon { background: var(--avon-soft); }
+.escuro .prod .thumb.ph.outra { background: var(--rose-soft); }
+.escuro .cyc .big { background: linear-gradient(160deg, #ffffff, #ff9dc1); -webkit-background-clip: text; background-clip: text; }
+.escuro .bol { border-left-color: #5b4d66; }
+.escuro .bol.perto { border-left-color: var(--amber); }
+.escuro .bol.atr { border-left-color: var(--red); }
+.escuro .bol.pago { border-left-color: var(--green); }
+.escuro .inad-aviso span span { color: #f5c0bd; }
+.escuro .fi-lig { background: var(--marcado); border-color: #5a4060; }
+.escuro .nv-sg.solo { background: var(--baixo); border-color: #5a4a63; }
+
+/* Aniversários */
+.escuro .bday { background: linear-gradient(150deg, #33251f, #38202d); border-color: #50303f; }
+.escuro .bday.today { background: var(--festa); border-color: #7a3c55; }
+.escuro .bday-it { background: rgba(255, 255, 255, .07); }
+.escuro .chip.bday-chip, .escuro .bday-line { background: var(--rose-soft); }
+.escuro .chip.bday-chip-today { background: #c2185b; }
+.escuro .bday-line.today, .escuro .cal-it.hoje { background: var(--festa); }
+.escuro .cal-d.tem { background: var(--festa); color: #ffb3cd; box-shadow: inset 0 0 0 1.5px #8a4560; }
+.escuro .cal-d.tem.hoje { background: linear-gradient(150deg, #d63a70, #c85a2e); color: #fff; box-shadow: none; }
+.escuro .cal-dt { color: #ffb3cd; }
+
+/* Relatórios */
+.escuro .chart .grid { stroke: #44394d; }
+.escuro .chart .now-bg { fill: rgba(255, 134, 177, .08); }
+.escuro .chart .b-ant, .escuro .lg-ant { fill: #75677f; background: #75677f; }
+.escuro .chart .b-proj { fill: rgba(255, 134, 177, .16); }
+.escuro .lg-proj { background: rgba(255, 134, 177, .16); }
+.escuro .chart .b-boticario { fill: #35a877; } .escuro .lg-boticario { background: #35a877; }
+.escuro .chart .b-avon { fill: #9a72e3; } .escuro .lg-avon { background: #9a72e3; }
+.escuro .kpi.natura { background: linear-gradient(150deg, #3a261b, #4a2e1b); }
+.escuro .kpi.boticario { background: linear-gradient(150deg, #173127, #1b4131); }
+.escuro .kpi.avon { background: linear-gradient(150deg, #2d2342, #3b2c58); }
+.escuro .mm .chip.natura, .escuro .mm .chip.boticario, .escuro .mm .chip.avon, .escuro .mm .chip.outra { background: rgba(0, 0, 0, .28); }
+
+/* Caixa */
+.escuro .cx-strip { background: linear-gradient(135deg, #231b29, #1d2938); }
+.escuro .cx-tr.hoje { background: var(--azul-soft); }
+.escuro .cx-tr.open, .escuro .cx-det { background: #33283b; }
+.escuro .cx-tr.hoje .cx-d span, .escuro .cx-en-t .auto { color: var(--azul); }
+.escuro .cx-nota { background: var(--azul-soft); color: #b9dcf8; }
+.escuro .cx-plan .r-h b svg { color: var(--azul); }
+
+/* Níveis das clientes */
+.escuro .nv-bronze.nv { background: #452d1c; color: #f0b98c; }
+.escuro .nv-prata.nv { background: #343a45; color: #d3dae5; }
+.escuro .nv-ouro.nv { background: #43360f; color: #f6d566; }
+.escuro .nv-diamante.nv { background: linear-gradient(90deg, #1c3a4c, #28335e); color: #b4d4ff; }
+.escuro .nv-tile.nv-bronze, .escuro .nv-bloco.nv-bronze { background: linear-gradient(160deg, #33241b, #452d1c); }
+.escuro .nv-tile.nv-prata, .escuro .nv-bloco.nv-prata { background: linear-gradient(160deg, #2a2d35, #383e4a); }
+.escuro .nv-tile.nv-ouro, .escuro .nv-bloco.nv-ouro { background: linear-gradient(160deg, #332b14, #4a3b10); }
+.escuro .nv-tile.nv-diamante, .escuro .nv-bloco.nv-diamante { background: linear-gradient(160deg, #1b3040, #28335e); }
+.escuro .nv-prog { background: rgba(255, 255, 255, .14); }
+.escuro .nv-bloco .nv-cfg { background: rgba(255, 255, 255, .1); }
