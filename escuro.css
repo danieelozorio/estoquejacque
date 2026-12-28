@@ -34,42 +34,47 @@
   --azul: #8cc6f5;
   --azul-soft: #1a2c3e;
   --marcado: #3a2640;
+  /* cor do app: os outros temas trocam estes valores em cores.css */
+  --botao-2: #552a53; --aviso-2: #3d1f3d; --plum-tx: #e2bfe4; --plum-soft: #402a44; --contorno: #c08cc2;
+  --luz: #33182b; --tecla: #3b3044; --aberto: #33283b; --numero: #ff9dc1; --alca: #54475e;
+  --linha-2: #5a4060; --linha-3: #5a4a63; --card-rgb: 35, 27, 41; --rose-rgb: 255, 134, 177;
+  --rosa-fixo: #ff86b1; --rosa-fixo-soft: #45202f;
   color-scheme: dark;
 }
-.escuro body { background: radial-gradient(900px 500px at 100% -10%, #33182b 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+.escuro body { background: radial-gradient(900px 500px at 100% -10%, var(--luz) 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 
 /* Fundo forte com texto branco: as cores de texto do escuro são claras demais para isso */
 .escuro .btn-red, .escuro .badge, .escuro .q-n { background: #c93434; }
 .escuro .q-n { border-color: var(--card); }
-.escuro .chip.bday-chip-today, .escuro .gp-it.agora .gp-ic { background: #c2185b; }
+.escuro .gp-it.agora .gp-ic, .escuro .gu-play { background: var(--cor); }
 .escuro .mk-i.natura input:checked ~ .mk-c { background: #c2570c; border-color: #c2570c; }
 .escuro .mk-i.boticario input:checked ~ .mk-c { background: #18794e; border-color: #18794e; }
 .escuro .mk-i.avon input:checked ~ .mk-c { background: #6b3fb5; border-color: #6b3fb5; }
 .escuro .toggle input:checked { background: #23935f; }
-.escuro .btn-dark, .escuro .cod, .escuro .pill[aria-pressed="true"] { background: linear-gradient(150deg, #7a4079, #552a53); }
+.escuro .btn-dark, .escuro .cod, .escuro .pill[aria-pressed="true"] { background: linear-gradient(150deg, var(--plum), var(--botao-2)); }
 
-.escuro .login .logo { background: linear-gradient(150deg, #f0568f, #c2185b); }
+.escuro .login .logo { background: linear-gradient(150deg, var(--cor-cl), var(--cor)); }
 
 /* Ameixa usada em texto e contorno */
-.escuro .pay-dt, .escuro .chip.plum { color: #e2bfe4; }
-.escuro .chip.plum { background: #402a44; }
-.escuro .cal-d.hoje { box-shadow: inset 0 0 0 2px #c08cc2; }
+.escuro .pay-dt, .escuro .chip.plum { color: var(--plum-tx); }
+.escuro .chip.plum { background: var(--plum-soft); }
+.escuro .cal-d.hoje { box-shadow: inset 0 0 0 2px var(--contorno); }
 .escuro .cal-d.tem.hoje { box-shadow: none; }
-.escuro .cal-d.sel { outline-color: #c08cc2; }
-.escuro .nv-tile[aria-pressed="true"] { border-color: #c08cc2; }
-.escuro .foto-tipo[aria-pressed="true"], .escuro .nv-pick button[aria-pressed="true"] { border-color: #c08cc2; box-shadow: inset 0 0 0 1.5px #c08cc2; background: var(--marcado); }
+.escuro .cal-d.sel { outline-color: var(--contorno); }
+.escuro .nv-tile[aria-pressed="true"] { border-color: var(--contorno); }
+.escuro .foto-tipo[aria-pressed="true"], .escuro .nv-pick button[aria-pressed="true"] { border-color: var(--contorno); box-shadow: inset 0 0 0 1.5px var(--contorno); background: var(--marcado); }
 
 /* Barra de baixo, folha e avisos */
-.escuro .tabs { background: rgba(35, 27, 41, .92); border-color: rgba(255, 255, 255, .09); box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .8); }
-.escuro .sheet .handle { background: #54475e; }
+.escuro .tabs { background: rgba(var(--card-rgb), .92); border-color: rgba(255, 255, 255, .09); box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .8); }
+.escuro .sheet .handle { background: var(--alca); }
 .escuro .sheet-wrap { background: rgba(0, 0, 0, .62); }
-.escuro .toast { background: linear-gradient(150deg, #5a2c56, #3d1f3d); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 30px -8px rgba(0, 0, 0, .8); }
+.escuro .toast { background: linear-gradient(150deg, var(--plum-2), var(--aviso-2)); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 30px -8px rgba(0, 0, 0, .8); }
 .escuro .ac-list { box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .8); }
 
 /* Fundos suaves dentro dos cartões */
 .escuro .qty, .escuro .stepper, .escuro .track, .escuro .toggle, .escuro .rk-bar, .escuro .gp-bar, .escuro .gp-ic, .escuro .cx-tr:nth-of-type(even) { background: var(--baixo); }
 .escuro .gp-it.ok .gp-ic { background: var(--green-soft); }
-.escuro .stepper button { background: #3b3044; }
+.escuro .stepper button { background: var(--tecla); }
 .escuro .prod.low .qty { background: var(--red-soft); border-color: rgba(255, 138, 133, .25); }
 .escuro .prod.low { box-shadow: 0 0 0 1.5px rgba(255, 138, 133, .4), var(--shadow); }
 .escuro .att-ico.red { background: var(--red-soft); }
@@ -79,22 +84,22 @@
 .escuro .prod .thumb.ph.natura { background: var(--natura-soft); }
 .escuro .prod .thumb.ph.boticario { background: var(--boti-soft); }
 .escuro .prod .thumb.ph.avon { background: var(--avon-soft); }
-.escuro .prod .thumb.ph.outra { background: var(--rose-soft); }
-.escuro .cyc .big { background: linear-gradient(160deg, #ffffff, #ff9dc1); -webkit-background-clip: text; background-clip: text; }
+.escuro .prod .thumb.ph.outra { background: var(--rosa-fixo-soft); }
+.escuro .cyc .big { background: linear-gradient(160deg, #ffffff, var(--numero)); -webkit-background-clip: text; background-clip: text; }
 .escuro .bol { border-left-color: #5b4d66; }
 .escuro .bol.perto { border-left-color: var(--amber); }
 .escuro .bol.atr { border-left-color: var(--red); }
 .escuro .bol.pago { border-left-color: var(--green); }
 .escuro .inad-aviso span span { color: #f5c0bd; }
-.escuro .fi-lig { background: var(--marcado); border-color: #5a4060; }
-.escuro .nv-sg.solo { background: var(--baixo); border-color: #5a4a63; }
+.escuro .fi-lig { background: var(--marcado); border-color: var(--linha-2); }
+.escuro .nv-sg.solo { background: var(--baixo); border-color: var(--linha-3); }
 
 /* Aniversários */
 .escuro .bday { background: linear-gradient(150deg, #33251f, #38202d); border-color: #50303f; }
 .escuro .bday.today { background: var(--festa); border-color: #7a3c55; }
 .escuro .bday-it { background: rgba(255, 255, 255, .07); }
-.escuro .chip.bday-chip, .escuro .bday-line { background: var(--rose-soft); }
-.escuro .chip.bday-chip-today { background: #c2185b; }
+.escuro .chip.bday-chip, .escuro .bday-line { background: var(--rosa-fixo-soft); }
+.escuro .chip.bday-chip-today { background: var(--cor); }
 .escuro .bday-line.today, .escuro .cal-it.hoje { background: var(--festa); }
 .escuro .cal-d.tem { background: var(--festa); color: #ffb3cd; box-shadow: inset 0 0 0 1.5px #8a4560; }
 .escuro .cal-d.tem.hoje { background: linear-gradient(150deg, #d63a70, #c85a2e); color: #fff; box-shadow: none; }
@@ -102,10 +107,10 @@
 
 /* Relatórios */
 .escuro .chart .grid { stroke: #44394d; }
-.escuro .chart .now-bg { fill: rgba(255, 134, 177, .08); }
+.escuro .chart .now-bg { fill: rgba(var(--rose-rgb), .08); }
 .escuro .chart .b-ant, .escuro .lg-ant { fill: #75677f; background: #75677f; }
-.escuro .chart .b-proj { fill: rgba(255, 134, 177, .16); }
-.escuro .lg-proj { background: rgba(255, 134, 177, .16); }
+.escuro .chart .b-proj { fill: rgba(var(--rose-rgb), .16); }
+.escuro .lg-proj { background: rgba(var(--rose-rgb), .16); }
 .escuro .chart .b-boticario { fill: #35a877; } .escuro .lg-boticario { background: #35a877; }
 .escuro .chart .b-avon { fill: #9a72e3; } .escuro .lg-avon { background: #9a72e3; }
 .escuro .kpi.natura { background: linear-gradient(150deg, #3a261b, #4a2e1b); }
@@ -114,9 +119,9 @@
 .escuro .mm .chip.natura, .escuro .mm .chip.boticario, .escuro .mm .chip.avon, .escuro .mm .chip.outra { background: rgba(0, 0, 0, .28); }
 
 /* Caixa */
-.escuro .cx-strip { background: linear-gradient(135deg, #231b29, #1d2938); }
+.escuro .cx-strip { background: linear-gradient(135deg, var(--card), #1d2938); }
 .escuro .cx-tr.hoje { background: var(--azul-soft); }
-.escuro .cx-tr.open, .escuro .cx-det { background: #33283b; }
+.escuro .cx-tr.open, .escuro .cx-det { background: var(--aberto); }
 .escuro .cx-tr.hoje .cx-d span, .escuro .cx-en-t .auto { color: var(--azul); }
 .escuro .cx-nota { background: var(--azul-soft); color: #b9dcf8; }
 .escuro .cx-plan .r-h b svg { color: var(--azul); }

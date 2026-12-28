@@ -57,14 +57,26 @@
     { g: "Seus dados", k: "marcas", ic: "bag", t: "Escolher as marcas que eu vendo", d: "O app mostra só as que você usa",
       passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Toque em <b>Marcas que eu vendo</b>.", "Marque uma ou mais marcas e toque em <b>Salvar marcas</b>."],
       dica: "Desmarcar uma marca não apaga nada. Os produtos dela voltam quando você marcar de novo.", ir: { act: "minhas-marcas", t: "Escolher marcas" } },
-    { g: "Seus dados", k: "tema", ic: "moon", t: "Mudar para o modo escuro", d: "Fundo escuro, melhor para usar à noite",
-      passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Em <b>Aparência</b>, toque em <b>Claro</b> ou <b>Escuro</b>. A tela muda na hora."],
-      dica: "A escolha vale só para o aparelho em que você mudou.", ir: { act: "menu", t: "Abrir o Menu" } },
+    { g: "Seus dados", k: "tema", ic: "moon", t: "Mudar a cor do app", d: "Modo escuro e outras cores",
+      passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Em <b>Aparência</b>, toque em <b>Claro</b> ou <b>Escuro</b>. A tela muda na hora.", "Logo abaixo, toque na <b>cor</b> que você preferir."],
+      dica: "A escolha vale só para o aparelho em que você mudou. As cores das marcas e dos avisos continuam as mesmas.", ir: { act: "menu", t: "Abrir o Menu" } },
     { g: "Seus dados", k: "dados", ic: "lock", t: "Onde ficam os meus dados", d: "Internet, troca de celular e cópia",
       passos: ["Tudo fica guardado na <b>sua conta</b>. Quem usa outra conta não vê seus dados.", "Sem internet, você continua usando. O app envia tudo quando a conexão voltar.", "Trocou de celular? Entre com o <b>mesmo e-mail e senha</b>.", "Para guardar uma cópia, abra o <b>Menu</b> e toque em <b>Baixar cópia de segurança</b>."],
       dica: "Antes de sair da conta, confira se no Início aparece \"Tudo salvo\"." }
   ];
-  const DA_TELA = { estoque: "produto", clientes: "cliente", boletos: "boleto", ciclos: "ciclo", relatorios: "relatorio", caixa: "caixa", inad: "inad" };
+  // Vídeo narrado de cada tela, aberto pelo "?". v = arquivo em videos/ (NOME.mp4, NOME.jpg e NOME.json com as falas); guias = passo a passo da mesma tela.
+  const VIDEOS = [
+    { v: "estoque", ic: "box", t: "Estoque", d: "Registrar o que você tem", guias: ["lista", "produto", "foto"] },
+    { v: "inicio", ic: "home", t: "Início", d: "O resumo do seu negócio", guias: ["foto", "instalar"] },
+    { v: "vender", ic: "bag", t: "Vender", d: "Registrar uma venda", guias: ["venda"] },
+    { v: "clientes", ic: "people", t: "Clientes", d: "Cadastrar e receber", guias: ["cliente", "receber", "nivel"] },
+    { v: "inad", ic: "alert", t: "Inadimplência", d: "Cobrar quem está atrasado", guias: ["inad"] },
+    { v: "boletos", ic: "boleto", t: "Boletos", d: "As contas que você tem para pagar", guias: ["boleto"] },
+    { v: "ciclos", ic: "cal", t: "Ciclos", d: "Não perder o prazo do pedido", guias: ["ciclo"] },
+    { v: "relatorios", ic: "chart", t: "Relatórios", d: "Lucro, gastos e mais vendidos", guias: ["relatorio", "lucro"] },
+    { v: "caixa", ic: "cash", t: "Caixa", d: "O dinheiro que entrou", guias: ["caixa"] }
+  ];
+  const VV = "?v=1"; // aumente quando regravar os vídeos
 
   // Paradas do tour. Se o alvo não existir na tela, a parada é pulada.
   const TOUR = [
@@ -75,7 +87,7 @@
     { alvo: '#tabs [data-tab="boletos"]', t: "Boletos", x: "As contas que você tem para pagar, com aviso antes de vencer." },
     { alvo: '#tabs [data-tab="ciclos"]', t: "Ciclos", x: "Coloque as datas de cada marca e o app lembra de fazer o pedido antes de fechar." },
     { alvo: ".foto-cta", t: "Menos digitação", x: "Tire uma foto do pedido ou da nota e o app preenche para você conferir." },
-    { alvo: ".hero .menu", t: "Precisou de ajuda?", x: "No menu fica o Como usar, com o passo a passo de cada coisa. Nas outras telas, toque no ponto de interrogação." },
+    { alvo: ".hero .menu", t: "Precisou de ajuda?", x: "No menu fica o Como usar, com o passo a passo de tudo. O ponto de interrogação de cada tela abre um vídeo curto." },
     { alvo: "#passos .gp-est", t: "Comece pelo seu estoque", x: "As vendas, o lucro e os avisos dependem dele. Marque numa lista o que você tem em casa.", ir: { act: "lista", tab: "estoque" }, bt: "Registrar agora" }
   ];
 
@@ -83,6 +95,8 @@
     const { I, esc, openSheet, closeSheet } = ctx;
     const $ = (s, el = document) => el.querySelector(s);
     const ajudaIc = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 2M12 16.6h.01"/></svg>';
+    const casa = '<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 9.5V21h14V9.5"/></svg>';
+    const play = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="currentColor"/></svg>';
     const interroga = '<svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5"/><path d="M12 17.5h.01"/></svg>';
 
     /* ---------- em que ponto a pessoa está ----------
@@ -118,6 +132,7 @@
         '<div class="gp-bar"><i style="width:' + Math.round(n / l.length * 100) + '%"></i></div>';
       // Enquanto não há produtos, o estoque vem em destaque: o resto do app depende dele
       if (!l[0].ok) h += '<div class="gp-est"><div class="gp-est-t"><span class="gp-ic">' + I.box + "</span><b>1. Registre seu estoque</b></div><p>As vendas, o lucro e os avisos dependem dele. Comece pelo que você tem em casa.</p>" +
+        '<button class="gp-v" data-act="video" data-k="estoque"><span class="gu-play">' + play + '</span><span>Assistir como registrar</span></button>' +
         '<button class="btn btn-primary btn-block" data-act="lista">' + I.list + 'Cadastrar em lista</button><div class="row"><button class="btn btn-ghost btn-sm" data-act="ler-foto">' + I.camera + 'Por foto</button><button class="btn btn-ghost btn-sm" data-act="novo-produto">' + I.plus + "Um por vez</button></div></div>";
       if (!fim) h += '<div class="gp-l">' + l.map((p, i) => i === 0 && !p.ok ? "" : p.ok
         ? '<div class="gp-it ok"><span class="gp-ic">' + I.check + "</span><b>" + p.t + '</b><span class="so-leitor">pronto</span></div>'
@@ -137,9 +152,10 @@
           const desenhar = () => {
             const q = norm(campo.value).split(/\s+/).filter(Boolean);
             const l = GUIAS.filter(g => { const tudo = norm(g.t + " " + g.d + " " + g.passos.join(" ").replace(/<[^>]+>/g, "")); return q.every(w => tudo.includes(w)); });
-            $("#gu-lista", sh).innerHTML = l.length
+            const vs = VIDEOS.filter(v => { const tudo = norm("video " + v.t + " " + v.d); return q.every(w => tudo.includes(w)); });
+            $("#gu-lista", sh).innerHTML = (vs.length ? '<h3 class="gu-h">Vídeos curtos</h3><div class="gu-l">' + vs.map(linhaVideo).join("") + "</div>" : "") + (l.length
               ? grupos.map(n => { const x = l.filter(g => g.g === n); return x.length ? '<h3 class="gu-h">' + n + '</h3><div class="gu-l">' + x.map(linha).join("") + "</div>" : ""; }).join("")
-              : '<div class="empty"><b>Nenhum guia com essas palavras</b><p>Tente uma palavra só, como "venda" ou "boleto".</p></div>';
+              : vs.length ? "" : '<div class="empty"><b>Nenhum guia com essas palavras</b><p>Tente uma palavra só, como "venda" ou "boleto".</p></div>');
           };
           campo.oninput = desenhar; desenhar();
         });
@@ -153,12 +169,52 @@
         '<button class="btn btn-line btn-block" data-act="guias">' + I.back + "Todos os guias</button>",
         sh => { const b = $("#gu-ir", sh); if (b) b.onclick = () => ctx.ir(g.ir); });
     }
-    const botaoAjuda = (tab) => '<button class="gu-q" data-act="guia" data-k="' + DA_TELA[tab] + '" aria-label="Como usar esta tela">' + interroga + "</button>";
-    // Põe o "?" ao lado do título da tela que acabou de ser desenhada
-    function ajudaNaTela(app, tab) {
-      const h1 = DA_TELA[tab] && $(".page-h h1", app); if (!h1) return;
-      h1.classList.add("gu-tit"); h1.insertAdjacentHTML("afterend", botaoAjuda(tab));
+    /* ---------- vídeos ---------- */
+    const linhaVideo = (v) => '<button class="gu-it" data-act="video" data-k="' + v.v + '"><span class="gu-ic">' + (I[v.ic] || casa) + '</span><span class="gu-tx"><b>' + v.t + "</b><span>" + v.d + '</span></span><span class="gu-play">' + play + "</span></button>";
+    let camadaVideo = null, focoVideo = null;
+    // Fica numa camada própria, para não apagar o que a pessoa já digitou na folha de baixo
+    function abrirVideo(k) {
+      const x = VIDEOS.find(v => v.v === k); if (!x) return abrirLista();
+      fecharVideo(); focoVideo = document.activeElement;
+      const emFolha = !!raiz || !!$("#sheetWrap .field"), base = "videos/" + x.v, guias = emFolha ? [] : GUIAS.filter(g => x.guias.includes(g.k));
+      camadaVideo = document.createElement("div"); camadaVideo.id = "videoRoot";
+      camadaVideo.innerHTML = '<div class="sheet-wrap"><div class="sheet" role="dialog" aria-modal="true" aria-label="Como usar: ' + x.t + '" tabindex="-1"><div class="handle"></div><div class="sh-h"><h2>Como usar: ' + x.t + '</h2><button class="x" aria-label="Fechar">' + I.x + "</button></div>" +
+        '<div class="vd"><video src="' + base + ".mp4" + VV + '" poster="' + base + ".jpg" + VV + '" controls playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture></video></div>' +
+        '<p class="vd-fala" hidden></p><p class="vd-erro" hidden>O vídeo não abriu. Ele precisa de internet. Enquanto isso, veja o passo a passo.</p>' +
+        (guias.length ? '<div><h3 class="gu-h">Passo a passo escrito</h3><div class="gu-l">' + guias.map(linha).join("") + "</div></div>" : "") + "</div></div>";
+      document.body.appendChild(camadaVideo); $("#shell").inert = true; $("#sheetRoot").inert = true; if (raiz) raiz.inert = true; document.body.style.overflow = "hidden";
+      const vd = $("video", camadaVideo), fala = $(".vd-fala", camadaVideo), erro = $(".vd-erro", camadaVideo);
+      let falas = [];
+      fetch(base + ".json" + VV).then(r => r.ok ? r.json() : []).then(l => { falas = l; legenda(); }).catch(() => {});
+      const legenda = () => {
+        if (!falas.length) return;
+        const f = falas.filter(l => l[0] <= vd.currentTime + .15).pop() || falas[0];
+        if (fala.textContent !== f[2]) fala.textContent = f[2]; fala.hidden = false;
+      };
+      vd.ontimeupdate = legenda;
+      vd.onerror = () => { if (!vd.isConnected) return; erro.hidden = false; $(".vd", camadaVideo).hidden = true; fala.hidden = true; };
+      camadaVideo.onclick = e => { if (e.target.classList.contains("sheet-wrap") || e.target.closest(".x, [data-act]")) fecharVideo(); };
+      $(".sheet", camadaVideo).focus({ preventScroll: true });
+      const p = vd.play(); if (p) p.catch(() => {}); // se o aparelho não deixar começar sozinho, fica o botão de tocar
     }
+    function fecharVideo() {
+      if (!camadaVideo) return;
+      $("video", camadaVideo).pause(); camadaVideo.remove(); camadaVideo = null;
+      $("#shell").inert = !!raiz; $("#sheetRoot").inert = false; if (raiz) raiz.inert = false; if (!raiz && !$("#sheetWrap")) document.body.style.overflow = "";
+      if (focoVideo && focoVideo.isConnected) focoVideo.focus({ preventScroll: true });
+    }
+    // Antes do app.js, para o Esc fechar só o vídeo e não a folha de baixo
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && camadaVideo) { e.stopImmediatePropagation(); fecharVideo(); } }, true);
+
+    const botaoAjuda = (k, claro) => '<button class="gu-q' + (claro ? " claro" : "") + '" data-act="video" data-k="' + k + '" aria-label="Ver o vídeo desta tela">' + interroga + "</button>";
+    // Põe o "?" na tela que acabou de ser desenhada
+    function ajudaNaTela(app, tab) {
+      if (!VIDEOS.some(v => v.v === tab)) return;
+      const menu = tab === "inicio" && $(".hero .menu", app), h1 = $(".page-h h1", app);
+      if (menu) menu.insertAdjacentHTML("beforebegin", botaoAjuda(tab, true));
+      else if (h1) { h1.classList.add("gu-tit"); h1.insertAdjacentHTML("afterend", botaoAjuda(tab)); }
+    }
+    const ajudaNaFolha = (sh, k) => $(".sh-h h2", sh).insertAdjacentHTML("afterend", botaoAjuda(k));
 
     /* ---------- boas-vindas e tour ---------- */
     let raiz = null, quadro = 0, voltarFoco = null;
@@ -181,8 +237,9 @@
     function boasVindas() {
       const nome = ctx.nome();
       abrirCamada('<div class="bv"><div class="bv-c" data-dialogo><div class="bv-logo">' + I.box + "</div><h2>Que bom ter você aqui" + (nome ? ", " + esc(nome) : "") + "!</h2>" +
-        "<p>Este app cuida do seu estoque, das suas vendas e de quem está te devendo. Quer conhecer as telas? Leva um minuto.</p>" +
-        '<button class="btn btn-primary btn-block" id="bv-sim">Conhecer o app</button><button class="btn btn-line btn-block" id="bv-nao">Agora não</button></div></div>', "Boas-vindas");
+        "<p>Este app cuida do seu estoque, das suas vendas e de quem está te devendo. Comece pelo vídeo, que tem menos de 30 segundos.</p>" +
+        '<button class="bv-v" data-act="video" data-k="inicio"><img src="videos/inicio.jpg' + VV + '" alt="" width="540" height="960"><span class="btn btn-primary">' + play + 'Assistir</span></button>' +
+        '<button class="btn btn-ghost btn-block" id="bv-sim">Conhecer as telas</button><button class="btn btn-line btn-block" id="bv-nao">Agora não</button></div></div>', "Boas-vindas");
       $("#bv-sim").onclick = tour; $("#bv-nao").onclick = sairDoTour;
     }
 
@@ -239,11 +296,12 @@
     function acao(a, b) {
       if (a === "guias") abrirLista();
       else if (a === "guia") abrirGuia(b.dataset.k);
+      else if (a === "video") abrirVideo(b.dataset.k);
       else if (a === "tour") tour();
       else if (a === "guia-fim") { marcar("fim"); ctx.render(); ctx.toast("Os guias ficam no Menu, em Como usar"); }
       else return false;
       return true;
     }
-    return { cardPassos, ajudaNaTela, aoEntrar, acao, fechar: fecharCamada, icone: ajudaIc };
+    return { cardPassos, ajudaNaTela, ajudaNaFolha, aoEntrar, acao, fechar: fecharCamada, icone: ajudaIc };
   };
 })();
