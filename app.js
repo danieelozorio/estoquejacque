@@ -219,6 +219,7 @@
     const ae = document.activeElement; const fid = ae && ae.id; const caret = ae && ae.selectionStart;
     const app = $("#app"); if (app.dataset.tab !== tab) { app.dataset.tab = tab; app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); clearTimeout(render._t); render._t = setTimeout(() => app.classList.remove("enter"), 700); }
     $("#app").innerHTML = tab === "estoque" ? vEstoque() : tab === "clientes" ? vClientes() : tab === "ciclos" ? vCiclos() : tab === "boletos" ? vBoletos() : tab === "relatorios" ? vRelatorios() : tab === "caixa" ? vCaixa() : vInicio(av);
+    ajuda.ajudaNaTela(app, tab === "clientes" && cliAba === "inad" ? "inad" : tab);
     if (fid) { const el = document.getElementById(fid); if (el && el.closest("#app")) { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
   }
 
@@ -264,6 +265,7 @@
       '<button class="stat' + (baixos ? " warn" : "") + '" data-act="go" data-tab="estoque" data-low="1"><span class="lbl">Acabando</span><span class="val num">' + baixos + '</span><span class="sub">' + (baixos === 1 ? "produto" : "produtos") + "</span></button>" +
       '<button class="stat" data-act="go" data-tab="clientes"><span class="lbl">A receber</span><span class="val num val-money">' + brlShort(aReceber) + '</span><span class="sub">' + (n => n + (n === 1 ? " cliente" : " clientes"))(cs.filter(c => devido(c) > 0).length) + "</span></button></div>";
 
+    h += ajuda.cardPassos();
     h += '<div class="quick">' +
       '<button class="q q1" data-act="vender"><span class="i">' + I.bag + "</span>Registrar venda</button>" +
       '<button class="q q2" data-act="go" data-tab="clientes"><span class="i">' + I.cash + "</span>Receber parcela</button>" +
@@ -1648,6 +1650,7 @@
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="caixa">' + I.wallet + "Caixa do dia e fechamento</button>" +
+      '<button class="btn btn-ghost btn-block" data-act="guias">' + ajuda.icone + "Como usar</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="relatorios">' + I.chart + "Relatórios</button>" +
       '<button class="btn btn-ghost btn-block" data-act="ver-inad">' + I.alert + "Inadimplência</button>" +
       '<button class="btn btn-ghost btn-block" data-act="cfg-niveis">' + I.trophy + "Níveis das clientes</button>" +
@@ -1734,6 +1737,7 @@
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b || b.tagName === "INPUT") return;
     const a = b.dataset.act, id = b.dataset.id;
+    if (ajuda.acao(a, b)) return;
     switch (a) {
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
@@ -1813,6 +1817,16 @@
   document.addEventListener("input", e => { if (e.target.id === "busca" || e.target.id === "buscaCli") { busca = e.target.value; render(); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#sheetWrap")) closeSheet(); });
 
+  /* ================= ajuda (guias.js) ================= */
+  function irPara(t) { tab = t; busca = ""; writeJSON("estoque-jacque:tab", tab); render(); window.scrollTo(0, 0); }
+  const ajuda = window.criarGuias({
+    I, S, esc, norm, openSheet, closeSheet, toast, render, irPara, chave: cacheKey, nome: () => NOME,
+    lerConta: () => user && user.user_metadata && user.user_metadata.guia,
+    salvarConta: (v) => { if (sb && user) sb.auth.updateUser({ data: { guia: v } }).catch(() => {}); },
+    // Vai para a tela do guia e aciona o mesmo botão que a pessoa usaria
+    ir: (d) => { closeSheet(); if (d.tab === "clientes") cliAba = "todas"; if (d.tab) irPara(d.tab); if (d.act !== "go") { const b = document.createElement("button"); b.dataset.act = d.act; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); } }
+  });
+
   /* ================= login ================= */
   function showLogin(modo) {
     $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
@@ -1845,19 +1859,22 @@
   async function enter(u) {
     user = u; lerNome(u); $("#login").hidden = true; $("#shell").hidden = false;
     loadCache(); render();
-    try { await flush(); await fetchAll(); setOnline(true); } catch (e) { setOnline(false); }
+    let carregou = false;
+    try { await flush(); await fetchAll(); setOnline(true); carregou = true; } catch (e) { setOnline(false); }
     garantirCodigos(); render();
     // Pega o nome mais novo, caso tenha sido trocado em outro aparelho.
     try { const { data } = await sb.auth.getUser(); if (data.user && user && data.user.id === user.id) { user = data.user; lerNome(user); render(); } } catch (e) {}
+    // Só depois de carregar tudo dá para saber se a conta é nova
+    if (carregou && user && user.id === u.id) ajuda.aoEntrar();
   }
 
   async function boot() {
-    if (!sb) { $("#shell").hidden = false; loadCache(); garantirCodigos(); render(); return; }
+    if (!sb) { $("#shell").hidden = false; loadCache(); garantirCodigos(); render(); ajuda.aoEntrar(); return; }
     const { data } = await sb.auth.getSession();
     if (data.session) enter(data.session.user); else showLogin("entrar");
     sb.auth.onAuthStateChange((ev, session) => {
       if (session && (!user || user.id !== session.user.id)) enter(session.user);
-      if (!session && user) { user = null; NOME = ""; COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
+      if (!session && user) { user = null; NOME = ""; ajuda.fechar(); COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
     });
   }
   spriteNiveis();

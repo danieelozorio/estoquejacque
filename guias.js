@@ -1,0 +1,230 @@
+// Ajuda para quem está chegando: tour de boas-vindas, primeiros passos e guias passo a passo.
+// O app.js chama window.criarGuias(ctx) e usa o que ela devolve.
+(function () {
+  "use strict";
+
+  // Cada guia: k = chave, ic = ícone do app, passos (aceita <b>), dica opcional,
+  // ir = botão no fim (ação do app + tela onde ela acontece).
+  const GUIAS = [
+    { g: "Para começar", k: "produto", ic: "box", t: "Cadastrar um produto", d: "Coloque no app o que você tem em casa",
+      passos: ["Em <b>Estoque</b>, toque em <b>+ Produto</b>.", "Digite um pedaço do nome. Se o produto aparecer na lista, toque nele e a marca já vem certa.", "Coloque a <b>quantidade</b> que você tem e o <b>preço de venda</b>.", "Se quiser, tire uma foto. Depois toque em <b>Salvar produto</b>."],
+      dica: "Em \"Avisar quando tiver\" você escolhe com quantas unidades o app avisa que está acabando.", ir: { act: "novo-produto", tab: "estoque", t: "Cadastrar produto" } },
+    { g: "Para começar", k: "foto", ic: "camera", t: "Preencher por foto", d: "O app lê o pedido, a nota ou a ficha",
+      passos: ["No <b>Início</b>, toque em <b>Preencher por foto</b>.", "Escolha o que tem na foto: produtos, ficha de cliente ou gasto.", "Tire a foto com boa luz e o papel reto, ou escolha uma da galeria.", "Confira o que o app leu, corrija o que precisar e salve."],
+      dica: "Letra impressa e print de tela funcionam melhor. Letra de mão pode sair com erros.", ir: { act: "ler-foto", tab: "inicio", t: "Preencher por foto" } },
+    { g: "Para começar", k: "instalar", ic: "phone", t: "Deixar o app na tela do celular", d: "Para abrir por um ícone, como os outros",
+      passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Toque em <b>Instalar app</b>.", "Siga os passos que aparecem. Eles mudam conforme o aparelho."],
+      ir: { act: "instalar", t: "Ver como instalar" } },
+
+    { g: "Vendas e clientes", k: "venda", ic: "bag", t: "Registrar uma venda", d: "O estoque baixa sozinho",
+      passos: ["Toque no botão rosa <b>Vender</b>, no meio do menu de baixo.", "Escolha o produto e a quantidade. O valor vem do preço cadastrado, e você pode mudar.", "Em <b>Para quem?</b>, escolha a cliente. Para não anotar ninguém, deixe em venda avulsa.", "Se escolheu uma cliente, marque como ela vai pagar: <b>Pagou agora</b>, <b>Deve o total</b> ou <b>Em parcelas</b>.", "Confira o resumo e toque em <b>Confirmar venda</b>."],
+      dica: "Cliente nova? Escolha \"+ Cliente nova\" ali mesmo e escreva o nome.", ir: { act: "vender", t: "Registrar venda" } },
+    { g: "Vendas e clientes", k: "cliente", ic: "people", t: "Cadastrar uma cliente", d: "Com telefone, aniversário e o que ela já deve",
+      passos: ["Em <b>Clientes</b>, toque em <b>+ Cliente</b>.", "Escreva o nome. O número de cadastro já vem preenchido.", "Coloque o <b>telefone</b> e o <b>aniversário</b> para o app te lembrar e abrir o WhatsApp pronto.", "Se ela já está te devendo, preencha o <b>Valor em aberto</b>.", "Toque em <b>Salvar cliente</b>."],
+      ir: { act: "novo-cliente", tab: "clientes", t: "Cadastrar cliente" } },
+    { g: "Vendas e clientes", k: "receber", ic: "cash", t: "Receber um pagamento", d: "O valor todo ou só uma parte",
+      passos: ["Em <b>Clientes</b>, toque no nome de quem pagou.", "Toque em <b>Registrar pagamento</b>.", "Coloque quanto ela pagou. Pode ser qualquer valor, mesmo diferente da parcela.", "Escolha o dia em que ela pagou e confirme. O que falta continua anotado."],
+      dica: "Errou? Na ficha da cliente, em \"Pagamentos recebidos\", toque em Desfazer.", ir: { act: "go", tab: "clientes", t: "Abrir clientes" } },
+    { g: "Vendas e clientes", k: "nivel", ic: "trophy", t: "Níveis das clientes", d: "Bronze, Prata, Ouro e Diamante",
+      passos: ["Toda cliente começa no <b>Bronze</b>.", "Em <b>Clientes</b>, o app sugere quem subir ou descer, pelo valor comprado e por pagar em dia.", "Toque em <b>Subir</b> ou <b>Descer</b> para aceitar, ou em <b>deixar como está</b>.", "Para escolher por conta própria, abra a cliente e toque em <b>Mudar</b>."],
+      dica: "Os valores de cada nível ficam em \"Ajustar\".", ir: { act: "go", tab: "clientes", t: "Abrir clientes" } },
+    { g: "Vendas e clientes", k: "inad", ic: "alert", t: "Cobrar quem está devendo", d: "A lista de inadimplência",
+      passos: ["No <b>Início</b>, toque em <b>Inadimplência</b>.", "Toque em <b>Cadastrar inadimplente</b> e procure a cliente, ou digite os dados.", "Coloque o valor e desde quando ela deve, e salve.", "Com o telefone preenchido, <b>Cobrar</b> abre o WhatsApp com a mensagem pronta.", "Quando ela pagar, toque em <b>Recebi</b>."],
+      ir: { act: "ver-inad", t: "Abrir inadimplência" } },
+
+    { g: "Dinheiro e prazos", k: "caixa", ic: "wallet", t: "Acompanhar o caixa", d: "Quanto entrou no dia e no mês",
+      passos: ["No <b>Início</b>, toque em <b>Caixa de hoje</b>.", "Pagamentos de clientes e vendas à vista já entram sozinhos.", "Para o que entrou por fora, toque em <b>+ Entrada</b>.", "No fim do mês, toque em <b>Fechar o mês</b> para guardar o total."],
+      ir: { act: "go", tab: "caixa", t: "Abrir o caixa" } },
+    { g: "Dinheiro e prazos", k: "boleto", ic: "boleto", t: "Anotar um boleto", d: "O app avisa antes de vencer",
+      passos: ["Em <b>Boletos</b>, toque em <b>+ Boleto</b>.", "Coloque o que é, o valor e o vencimento.", "Se for parcelado, preencha a parcela, como <b>1 de 5</b>. O app pode anotar as próximas também.", "Cole o código de barras se quiser copiar na hora de pagar.", "Quando pagar, toque em <b>Paguei</b>."],
+      ir: { act: "novo-boleto", tab: "boletos", t: "Anotar boleto" } },
+    { g: "Dinheiro e prazos", k: "ciclo", ic: "cal", t: "Colocar as datas do ciclo", d: "Para não perder o prazo do pedido",
+      passos: ["Em <b>Ciclos</b>, toque em <b>+ Ciclo</b>.", "Escolha a marca e escreva o nome, como <b>Ciclo 18</b>.", "Coloque o dia em que começa e o dia em que fecha. Essas datas estão no app ou na revista da marca.", "Salve. O app avisa quando faltarem 5 dias.", "Depois de pedir, marque que já fez o pedido para o aviso parar."],
+      ir: { act: "novo-ciclo", tab: "ciclos", t: "Colocar datas" } },
+    { g: "Dinheiro e prazos", k: "relatorio", ic: "chart", t: "Ver os relatórios", d: "Vendas, gastos e o que mais sai",
+      passos: ["No <b>Início</b>, toque em <b>Relatórios</b>.", "Escolha o período para ver quanto vendeu, gastou e recebeu.", "Troque de aba para comparar as marcas ou um ano com o outro."],
+      dica: "Anote também o que você gasta nos pedidos. Assim dá para comparar com o que vendeu.", ir: { act: "go", tab: "relatorios", t: "Abrir relatórios" } },
+
+    { g: "Seus dados", k: "dados", ic: "lock", t: "Onde ficam os meus dados", d: "Internet, troca de celular e cópia",
+      passos: ["Tudo fica guardado na <b>sua conta</b>. Quem usa outra conta não vê seus dados.", "Sem internet, você continua usando. O app envia tudo quando a conexão voltar.", "Trocou de celular? Entre com o <b>mesmo e-mail e senha</b>.", "Para guardar uma cópia, abra o <b>Menu</b> e toque em <b>Baixar cópia de segurança</b>."],
+      dica: "Antes de sair da conta, confira se no Início aparece \"Tudo salvo\"." }
+  ];
+  const DA_TELA = { estoque: "produto", clientes: "cliente", boletos: "boleto", ciclos: "ciclo", relatorios: "relatorio", caixa: "caixa", inad: "inad" };
+
+  // Paradas do tour. Se o alvo não existir na tela, a parada é pulada.
+  const TOUR = [
+    { alvo: ".stats", t: "Seu resumo", x: "Quantos produtos você tem, o que está acabando e quanto falta receber. Toque em um número para ver a lista." },
+    { alvo: '#tabs [data-tab="estoque"]', t: "Estoque", x: "Aqui ficam os seus produtos. O app avisa quando algum estiver acabando." },
+    { alvo: "#tabs .fab", t: "Vender", x: "Vendeu? Toque aqui. O estoque baixa sozinho e, se for fiado, o valor vai para a conta da cliente." },
+    { alvo: '#tabs [data-tab="clientes"]', t: "Clientes", x: "Quem comprou, quanto falta pagar e quando vence." },
+    { alvo: '#tabs [data-tab="boletos"]', t: "Boletos", x: "As contas que você tem para pagar, com aviso antes de vencer." },
+    { alvo: '#tabs [data-tab="ciclos"]', t: "Ciclos", x: "Coloque as datas de cada marca e o app lembra de fazer o pedido antes de fechar." },
+    { alvo: ".foto-cta", t: "Menos digitação", x: "Tire uma foto do pedido ou da nota e o app preenche para você conferir." },
+    { alvo: ".hero .menu", t: "Precisou de ajuda?", x: "No menu fica o Como usar, com o passo a passo de cada coisa. Nas outras telas, toque no ponto de interrogação." }
+  ];
+
+  window.criarGuias = function (ctx) {
+    const { I, esc, openSheet, closeSheet } = ctx;
+    const $ = (s, el = document) => el.querySelector(s);
+    const ajudaIc = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 2M12 16.6h.01"/></svg>';
+    const interroga = '<svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5"/><path d="M12 17.5h.01"/></svg>';
+
+    /* ---------- em que ponto a pessoa está ----------
+       "" = ainda não viu; "passos" = viu ou pulou o tour; "fim" = fechou os primeiros passos.
+       Fica no aparelho e na conta, para não repetir em outro celular. */
+    const ORDEM = ["", "passos", "fim"];
+    const chave = () => ctx.chave() + ":guia";
+    const lerLocal = () => { try { return localStorage.getItem(chave()) || ""; } catch (e) { return ""; } };
+    function estado() {
+      const a = lerLocal(), b = ctx.lerConta() || "";
+      return ORDEM.indexOf(b) > ORDEM.indexOf(a) ? b : a;
+    }
+    function marcar(v) {
+      if (ORDEM.indexOf(v) <= ORDEM.indexOf(estado())) return;
+      try { localStorage.setItem(chave(), v); } catch (e) {}
+      ctx.salvarConta(v);
+    }
+
+    /* ---------- primeiros passos (card no Início) ---------- */
+    const passos = () => {
+      const S = ctx.S, tem = (o) => Object.keys(o).length > 0;
+      return [
+        { k: "produto", act: "novo-produto", ic: I.box, t: "Cadastre um produto", ok: tem(S.produtos) },
+        { k: "cliente", act: "novo-cliente", ic: I.people, t: "Cadastre uma cliente", ok: tem(S.clientes) },
+        { k: "venda", act: "vender", ic: I.bag, t: "Registre uma venda", ok: Object.values(S.vendas).some(v => !v.tipo) },
+        { k: "ciclo", act: "novo-ciclo", ic: I.cal, t: "Coloque as datas de um ciclo", ok: tem(S.ciclos) }
+      ];
+    };
+    function cardPassos() {
+      if (estado() !== "passos") return "";
+      const l = passos(), n = l.filter(p => p.ok).length, fim = n === l.length, prox = l.findIndex(p => !p.ok);
+      let h = '<section class="gp" id="passos"><div class="gp-h"><div><b>' + (fim ? "Você já sabe o principal!" : "Primeiros passos") + "</b><span>" + (fim ? "Os outros guias ficam no Menu, em Como usar." : n + " de " + l.length + " prontos") + '</span></div><button class="gp-x" data-act="guia-fim" aria-label="Fechar primeiros passos">' + I.x + "</button></div>" +
+        '<div class="gp-bar"><i style="width:' + Math.round(n / l.length * 100) + '%"></i></div>';
+      if (!fim) h += '<div class="gp-l">' + l.map((p, i) => p.ok
+        ? '<div class="gp-it ok"><span class="gp-ic">' + I.check + "</span><b>" + p.t + '</b><span class="so-leitor">pronto</span></div>'
+        : '<button class="gp-it' + (i === prox ? " agora" : "") + '" data-act="' + p.act + '"><span class="gp-ic">' + p.ic + "</span><b>" + p.t + '</b><span class="att-go">' + I.chev + "</span></button>").join("") + "</div>";
+      return h + '<button class="btn btn-line btn-block btn-sm" data-act="guias">Ver todos os guias</button></section>';
+    }
+
+    /* ---------- guias ---------- */
+    const linha = (g) => '<button class="gu-it" data-act="guia" data-k="' + g.k + '"><span class="gu-ic">' + I[g.ic] + '</span><span class="gu-tx"><b>' + g.t + "</b><span>" + g.d + '</span></span><span class="att-go">' + I.chev + "</span></button>";
+    function abrirLista() {
+      const grupos = [...new Set(GUIAS.map(g => g.g))];
+      openSheet("Como usar",
+        '<label class="search">' + I.search + '<input type="search" id="gu-busca" placeholder="O que você quer fazer?" autocomplete="off" aria-label="Procurar guia"></label>' +
+        '<div id="gu-lista"></div><button class="btn btn-ghost btn-block" data-act="tour">Ver o tour do app de novo</button>',
+        sh => {
+          const norm = ctx.norm, campo = $("#gu-busca", sh);
+          const desenhar = () => {
+            const q = norm(campo.value).split(/\s+/).filter(Boolean);
+            const l = GUIAS.filter(g => { const tudo = norm(g.t + " " + g.d + " " + g.passos.join(" ").replace(/<[^>]+>/g, "")); return q.every(w => tudo.includes(w)); });
+            $("#gu-lista", sh).innerHTML = l.length
+              ? grupos.map(n => { const x = l.filter(g => g.g === n); return x.length ? '<h3 class="gu-h">' + n + '</h3><div class="gu-l">' + x.map(linha).join("") + "</div>" : ""; }).join("")
+              : '<div class="empty"><b>Nenhum guia com essas palavras</b><p>Tente uma palavra só, como "venda" ou "boleto".</p></div>';
+          };
+          campo.oninput = desenhar; desenhar();
+        });
+    }
+    function abrirGuia(k) {
+      const g = GUIAS.find(x => x.k === k); if (!g) return abrirLista();
+      openSheet(g.t,
+        '<div class="steps">' + g.passos.map((t, i) => '<div class="step"><span class="n">' + (i + 1) + "</span><p>" + t + "</p></div>").join("") + "</div>" +
+        (g.dica ? '<p class="gu-dica"><b>Dica:</b> ' + esc(g.dica) + "</p>" : "") +
+        (g.ir ? '<button class="btn btn-primary btn-block" id="gu-ir">' + g.ir.t + "</button>" : "") +
+        '<button class="btn btn-line btn-block" data-act="guias">' + I.back + "Todos os guias</button>",
+        sh => { const b = $("#gu-ir", sh); if (b) b.onclick = () => ctx.ir(g.ir); });
+    }
+    const botaoAjuda = (tab) => '<button class="gu-q" data-act="guia" data-k="' + DA_TELA[tab] + '" aria-label="Como usar esta tela">' + interroga + "</button>";
+    // Põe o "?" ao lado do título da tela que acabou de ser desenhada
+    function ajudaNaTela(app, tab) {
+      const h1 = DA_TELA[tab] && $(".page-h h1", app); if (!h1) return;
+      h1.classList.add("gu-tit"); h1.insertAdjacentHTML("afterend", botaoAjuda(tab));
+    }
+
+    /* ---------- boas-vindas e tour ---------- */
+    let raiz = null, quadro = 0, voltarFoco = null;
+    function abrirCamada(html, rotulo) {
+      fecharCamada();
+      voltarFoco = document.activeElement;
+      raiz = document.createElement("div"); raiz.id = "tourRoot";
+      raiz.innerHTML = html; const d = $("[data-dialogo]", raiz);
+      d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", rotulo); d.tabIndex = -1;
+      document.body.appendChild(raiz); $("#shell").inert = true; document.body.style.overflow = "hidden"; d.focus({ preventScroll: true });
+    }
+    function fecharCamada() {
+      if (!raiz) return;
+      cancelAnimationFrame(quadro); raiz.remove(); raiz = null;
+      $("#shell").inert = false; document.body.style.overflow = "";
+      if (voltarFoco && voltarFoco.isConnected) voltarFoco.focus({ preventScroll: true });
+    }
+    function sairDoTour() { fecharCamada(); marcar("passos"); ctx.render(); }
+
+    function boasVindas() {
+      const nome = ctx.nome();
+      abrirCamada('<div class="bv"><div class="bv-c" data-dialogo><div class="bv-logo">' + I.box + "</div><h2>Que bom ter você aqui" + (nome ? ", " + esc(nome) : "") + "!</h2>" +
+        "<p>Este app cuida do seu estoque, das suas vendas e de quem está te devendo. Quer conhecer as telas? Leva um minuto.</p>" +
+        '<button class="btn btn-primary btn-block" id="bv-sim">Conhecer o app</button><button class="btn btn-line btn-block" id="bv-nao">Agora não</button></div></div>', "Boas-vindas");
+      $("#bv-sim").onclick = tour; $("#bv-nao").onclick = sairDoTour;
+    }
+
+    function tour() {
+      closeSheet(); ctx.irPara("inicio");
+      const paradas = TOUR.filter(p => $(p.alvo)); let n = 0;
+      abrirCamada('<div class="tr-fundo"></div><div class="tr-luz"></div><div class="tr-b" data-dialogo><div class="tr-n"></div><b class="tr-t"></b><p class="tr-x" aria-live="polite"></p><div class="tr-a"><button class="tr-pular">Pular</button><span></span><button class="btn btn-ghost btn-sm tr-ant">Voltar</button><button class="btn btn-primary btn-sm tr-prox"></button></div></div>', "Tour do app");
+      const luz = $(".tr-luz"), balao = $(".tr-b"), prox = $(".tr-prox"), ant = $(".tr-ant");
+      function mostrar() {
+        const p = paradas[n];
+        $(".tr-n").innerHTML = paradas.map((_, i) => "<i" + (i === n ? ' class="on"' : "") + "></i>").join("");
+        $(".tr-t").textContent = p.t; $(".tr-x").textContent = p.x;
+        ant.hidden = n === 0; prox.textContent = n === paradas.length - 1 ? "Começar a usar" : "Próximo";
+        $(".tr-pular").hidden = n === paradas.length - 1;
+        const el = $(p.alvo);
+        if (!el.closest("#tabs")) window.scrollTo(0, scrollY + el.getBoundingClientRect().top - Math.min(150, innerHeight * .15)); // sobra espaço embaixo para o balão
+      }
+      // Acompanha o alvo a cada quadro: a tela pode ser redesenhada ou girar no meio do tour.
+      let ultimo = "";
+      function seguir() {
+        if (!raiz) return;
+        quadro = requestAnimationFrame(seguir);
+        const el = $(paradas[n].alvo); if (!el) return;
+        const r = el.getBoundingClientRect(), L = innerWidth, A = innerHeight, bh = balao.offsetHeight, bw = balao.offsetWidth, m = 8;
+        const agora = [n, r.left, r.top, r.width, r.height, L, A, bh, bw].join(); if (agora === ultimo) return; ultimo = agora;
+        // O botão Vender sobe acima da barra, então a luz precisa incluir o desenho dele
+        const s = el.classList.contains("fab") ? $("svg", el).getBoundingClientRect() : r;
+        const topo = Math.min(r.top, s.top) - m, base = r.bottom + m, esq = Math.max(4, Math.min(r.left, s.left) - m), dir = Math.min(L - 4, Math.max(r.right, s.right) + m);
+        luz.style.cssText = "left:" + esq + "px;top:" + topo + "px;width:" + (dir - esq) + "px;height:" + (base - topo) + "px";
+        let x = Math.max(12, Math.min(L - bw - 12, (esq + dir) / 2 - bw / 2)), y;
+        if (base + 14 + bh < A - 8) y = base + 14;
+        else if (topo - 14 - bh > 8) y = topo - 14 - bh;
+        else { // celular deitado: tenta ao lado; se não couber, fica embaixo por cima de parte do alvo
+          y = Math.max(8, A - bh - 8);
+          if (esq - 14 - bw > 8) x = esq - 14 - bw; else if (dir + 14 + bw < L - 8) x = dir + 14;
+        }
+        balao.style.left = x + "px"; balao.style.top = y + "px";
+      }
+      prox.onclick = () => { if (n === paradas.length - 1) { sairDoTour(); const c = $("#passos"); if (c) c.scrollIntoView({ block: "center", behavior: "smooth" }); } else { n++; mostrar(); } };
+      ant.onclick = () => { n--; mostrar(); };
+      $(".tr-pular").onclick = sairDoTour;
+      mostrar(); seguir();
+    }
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && raiz) sairDoTour(); });
+
+    // Só aparece sozinho para conta nova e vazia. Quem já usa o app não é interrompido.
+    function aoEntrar() {
+      if (raiz || estado()) return;
+      if (Object.values(ctx.S).some(c => Object.keys(c).length)) return;
+      if ($("#sheetWrap")) return;
+      ctx.irPara("inicio"); boasVindas();
+    }
+
+    function acao(a, b) {
+      if (a === "guias") abrirLista();
+      else if (a === "guia") abrirGuia(b.dataset.k);
+      else if (a === "tour") tour();
+      else if (a === "guia-fim") { marcar("fim"); ctx.render(); ctx.toast("Os guias ficam no Menu, em Como usar"); }
+      else return false;
+      return true;
+    }
+    return { cardPassos, ajudaNaTela, aoEntrar, acao, fechar: fecharCamada, icone: ajudaIc };
+  };
+})();
