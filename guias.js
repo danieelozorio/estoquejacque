@@ -72,7 +72,8 @@
     { alvo: '#tabs [data-tab="boletos"]', t: "Boletos", x: "As contas que você tem para pagar, com aviso antes de vencer." },
     { alvo: '#tabs [data-tab="ciclos"]', t: "Ciclos", x: "Coloque as datas de cada marca e o app lembra de fazer o pedido antes de fechar." },
     { alvo: ".foto-cta", t: "Menos digitação", x: "Tire uma foto do pedido ou da nota e o app preenche para você conferir." },
-    { alvo: ".hero .menu", t: "Precisou de ajuda?", x: "No menu fica o Como usar, com o passo a passo de cada coisa. Nas outras telas, toque no ponto de interrogação." }
+    { alvo: ".hero .menu", t: "Precisou de ajuda?", x: "No menu fica o Como usar, com o passo a passo de cada coisa. Nas outras telas, toque no ponto de interrogação." },
+    { alvo: "#passos .gp-est", t: "Comece pelo seu estoque", x: "As vendas, o lucro e os avisos dependem dele. Marque numa lista o que você tem em casa.", ir: { act: "lista", tab: "estoque" }, bt: "Registrar agora" }
   ];
 
   window.criarGuias = function (ctx) {
@@ -101,7 +102,7 @@
     const passos = () => {
       const S = ctx.S, tem = (o) => Object.keys(o).length > 0;
       return [
-        { k: "produto", act: "novo-produto", ic: I.box, t: "Cadastre um produto", ok: tem(S.produtos) },
+        { k: "produto", act: "novo-produto", ic: I.box, t: "Registre seu estoque", ok: tem(S.produtos) },
         { k: "cliente", act: "novo-cliente", ic: I.people, t: "Cadastre uma cliente", ok: tem(S.clientes) },
         { k: "venda", act: "vender", ic: I.bag, t: "Registre uma venda", ok: Object.values(S.vendas).some(v => !v.tipo) },
         { k: "ciclo", act: "novo-ciclo", ic: I.cal, t: "Coloque as datas de um ciclo", ok: tem(S.ciclos) }
@@ -112,7 +113,10 @@
       const l = passos(), n = l.filter(p => p.ok).length, fim = n === l.length, prox = l.findIndex(p => !p.ok);
       let h = '<section class="gp" id="passos"><div class="gp-h"><div><b>' + (fim ? "Você já sabe o principal!" : "Primeiros passos") + "</b><span>" + (fim ? "Os outros guias ficam no Menu, em Como usar." : n + " de " + l.length + " prontos") + '</span></div><button class="gp-x" data-act="guia-fim" aria-label="Fechar primeiros passos">' + I.x + "</button></div>" +
         '<div class="gp-bar"><i style="width:' + Math.round(n / l.length * 100) + '%"></i></div>';
-      if (!fim) h += '<div class="gp-l">' + l.map((p, i) => p.ok
+      // Enquanto não há produtos, o estoque vem em destaque: o resto do app depende dele
+      if (!l[0].ok) h += '<div class="gp-est"><div class="gp-est-t"><span class="gp-ic">' + I.box + "</span><b>1. Registre seu estoque</b></div><p>As vendas, o lucro e os avisos dependem dele. Comece pelo que você tem em casa.</p>" +
+        '<button class="btn btn-primary btn-block" data-act="lista">' + I.list + 'Cadastrar em lista</button><div class="row"><button class="btn btn-ghost btn-sm" data-act="ler-foto">' + I.camera + 'Por foto</button><button class="btn btn-ghost btn-sm" data-act="novo-produto">' + I.plus + "Um por vez</button></div></div>";
+      if (!fim) h += '<div class="gp-l">' + l.map((p, i) => i === 0 && !p.ok ? "" : p.ok
         ? '<div class="gp-it ok"><span class="gp-ic">' + I.check + "</span><b>" + p.t + '</b><span class="so-leitor">pronto</span></div>'
         : '<button class="gp-it' + (i === prox ? " agora" : "") + '" data-act="' + p.act + '"><span class="gp-ic">' + p.ic + "</span><b>" + p.t + '</b><span class="att-go">' + I.chev + "</span></button>").join("") + "</div>";
       return h + '<button class="btn btn-line btn-block btn-sm" data-act="guias">Ver todos os guias</button></section>';
@@ -180,7 +184,7 @@
     }
 
     function tour() {
-      closeSheet(); ctx.irPara("inicio");
+      closeSheet(); marcar("passos"); ctx.irPara("inicio"); // marca antes, para o card dos primeiros passos já estar na tela
       const paradas = TOUR.filter(p => $(p.alvo)); let n = 0;
       abrirCamada('<div class="tr-fundo"></div><div class="tr-luz"></div><div class="tr-b" data-dialogo><div class="tr-n"></div><b class="tr-t"></b><p class="tr-x" aria-live="polite"></p><div class="tr-a"><button class="tr-pular">Pular</button><span></span><button class="btn btn-ghost btn-sm tr-ant">Voltar</button><button class="btn btn-primary btn-sm tr-prox"></button></div></div>', "Tour do app");
       const luz = $(".tr-luz"), balao = $(".tr-b"), prox = $(".tr-prox"), ant = $(".tr-ant");
@@ -188,8 +192,8 @@
         const p = paradas[n];
         $(".tr-n").innerHTML = paradas.map((_, i) => "<i" + (i === n ? ' class="on"' : "") + "></i>").join("");
         $(".tr-t").textContent = p.t; $(".tr-x").textContent = p.x;
-        ant.hidden = n === 0; prox.textContent = n === paradas.length - 1 ? "Começar a usar" : "Próximo";
-        $(".tr-pular").hidden = n === paradas.length - 1;
+        ant.hidden = n === 0; prox.textContent = p.bt || (n === paradas.length - 1 ? "Começar a usar" : "Próximo");
+        $(".tr-pular").hidden = n === paradas.length - 1 && !p.ir; $(".tr-pular").textContent = p.ir ? "Depois" : "Pular";
         const el = $(p.alvo);
         if (!el.closest("#tabs")) window.scrollTo(0, scrollY + el.getBoundingClientRect().top - Math.min(150, innerHeight * .15)); // sobra espaço embaixo para o balão
       }
@@ -214,7 +218,7 @@
         }
         balao.style.left = x + "px"; balao.style.top = y + "px";
       }
-      prox.onclick = () => { if (n === paradas.length - 1) { sairDoTour(); const c = $("#passos"); if (c) c.scrollIntoView({ block: "center", behavior: "smooth" }); } else { n++; mostrar(); } };
+      prox.onclick = () => { if (n === paradas.length - 1) { const ir = paradas[n].ir; sairDoTour(); if (ir) return ctx.ir(ir); const c = $("#passos"); if (c) c.scrollIntoView({ block: "center", behavior: "smooth" }); } else { n++; mostrar(); } };
       ant.onclick = () => { n--; mostrar(); };
       $(".tr-pular").onclick = sairDoTour;
       mostrar(); seguir();

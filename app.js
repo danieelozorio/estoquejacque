@@ -1663,7 +1663,7 @@
   }
 
   function fVenda(prodId) {
-    if (!produtos().length) { toast("Cadastre um produto primeiro"); fProduto(); return; }
+    if (!produtos().length) { toast("Primeiro, registre seu estoque"); fLista(); return; }
     const ps = produtos().filter(p => (Number(p.qtd) || 0) > 0 || p.id === prodId);
     if (!ps.length) { toast("Todos os produtos estão zerados"); return; }
     openSheet("Registrar venda",
