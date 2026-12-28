@@ -6,7 +6,7 @@
   const APP = CFG.app || "Meu Estoque";
   // Nome de quem está usando. Fica na conta (user_metadata.nome); vazio até a pessoa preencher.
   let NOME = "";
-  const lerNome = (u) => { NOME = String((u && u.user_metadata && u.user_metadata.nome) || "").trim(); };
+  const lerNome = (u) => { NOME = String((u && u.user_metadata && u.user_metadata.nome) || "").trim(); lerMarcas(u); };
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -34,7 +34,23 @@
   const fmtDate = (iso) => { if (!iso) return ""; const d = toDate(iso); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear(); };
   const fmtNice = (iso) => { const d = toDate(iso); return d.getDate() + " " + MESES[d.getMonth()]; };
   const quando = (n) => n === 0 ? "hoje" : n === 1 ? "amanhã" : n === -1 ? "ontem" : n > 0 ? "em " + n + " dias" : "há " + (-n) + " dias";
-  const MARCAS = { natura: "Natura", boticario: "O Boticário", outra: "Outra marca" };
+  const MARCAS = { natura: "Natura", boticario: "O Boticário", avon: "Avon", outra: "Outra marca" };
+  // Marcas com ciclo, catálogo e relatório próprios, na ordem em que aparecem.
+  const PRINCIPAIS = ["natura", "boticario", "avon"];
+  const CURTA = { natura: "Natura", boticario: "Boticário", avon: "Avon", outra: "Outras marcas" };
+  const DA = { natura: "da Natura", boticario: "do Boticário", avon: "da Avon" };
+  const COR = { natura: "var(--natura)", boticario: "var(--boti)", avon: "var(--avon)" };
+  // Marcas que a pessoa escolheu usar. Ficam na conta (user_metadata.marcas).
+  // Conta antiga, sem escolha gravada, continua com Natura e Boticário.
+  const MARCAS_ANTES = ["natura", "boticario"];
+  let MINHAS = MARCAS_ANTES.slice(), escolheuMarcas = false;
+  const limparMarcas = (l) => PRINCIPAIS.filter(m => Array.isArray(l) && l.includes(m));
+  function lerMarcas(u) {
+    const l = limparMarcas(u ? u.user_metadata && u.user_metadata.marcas : readJSON("estoque-jacque:demo:marcas", null));
+    escolheuMarcas = l.length > 0; MINHAS = l.length ? l : MARCAS_ANTES.slice();
+  }
+  const usoMarca = (m) => marcaKey(m) === "outra" || MINHAS.includes(m);
+  const juntar = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0] || "";
   const marcaKey = (m) => MARCAS[m] ? m : "outra";
   const chipMarca = (m) => '<span class="chip ' + marcaKey(m) + '">' + esc(MARCAS[marcaKey(m)]) + "</span>";
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -149,9 +165,11 @@
 
   /* ================= derived ================= */
   const list = (col, sortFn) => Object.entries(S[col]).map(([id, v]) => Object.assign({ id }, v)).sort(sortFn);
-  const produtos = () => list("produtos", (a, b) => norm(a.nome).localeCompare(norm(b.nome)));
+  // produtos() e ciclos() trazem só as marcas escolhidas; as outras continuam guardadas.
+  const todosProdutos = () => list("produtos", (a, b) => norm(a.nome).localeCompare(norm(b.nome)));
+  const produtos = () => todosProdutos().filter(p => usoMarca(p.marca));
   const clientes = () => list("clientes", (a, b) => norm(a.nome).localeCompare(norm(b.nome)));
-  const ciclos = () => list("ciclos", (a, b) => String(a.fim).localeCompare(String(b.fim)));
+  const ciclos = () => list("ciclos", (a, b) => String(a.fim).localeCompare(String(b.fim))).filter(c => usoMarca(c.marca));
   const minimo = (p) => p.minimo == null ? 1 : Number(p.minimo);
   const isLow = (p) => (Number(p.qtd) || 0) <= minimo(p);
   function abertas(c) {
@@ -278,6 +296,7 @@
     h += '<button class="foto-cta" data-act="ler-foto"><span class="i">' + I.camera + '</span><span class="tx"><b>Preencher por foto</b><span>Tire foto do pedido, da nota ou da ficha e o app preenche</span></span><span class="att-go">' + I.chev + "</span></button>";
 
     if (user && !NOME) h += '<div class="install"><div class="tx"><b>Como você se chama?</b><span>Seu nome aparece aqui no início e nas mensagens para as clientes.</span></div><button class="btn btn-primary" data-act="meu-nome">Colocar</button></div>';
+    else if (user && !escolheuMarcas) h += '<div class="install"><div class="tx"><b>Quais marcas você vende?</b><span>Agora o app também tem a Avon. Escolha as que você usa.</span></div><button class="btn btn-primary" data-act="minhas-marcas">Escolher</button></div>';
 
     const aniv = aniversariantes(7);
     if (aniv.length) {
@@ -299,13 +318,12 @@
     });
     h += "</div>";
 
-    const cn = cicloAtual("natura"), cb = cicloAtual("boticario");
-    h += '<div class="sec-h"><h2>Ciclos</h2></div><div class="cyc-row">' + cycMini("natura", cn) + cycMini("boticario", cb) + "</div>";
+    h += '<div class="sec-h"><h2>Ciclos</h2></div><div class="cyc-row">' + MINHAS.map(m => cycMini(m, cicloAtual(m))).join("") + "</div>";
     h += "</div>";
     return h;
   }
   function cycMini(m, c) {
-    const color = m === "natura" ? "var(--natura)" : "var(--boti)";
+    const color = COR[m];
     if (!c) return '<button class="cyc-mini" data-act="novo-ciclo" data-marca="' + m + '"><div class="ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--line)" stroke-width="4"/></svg><div class="t" style="color:var(--ink-3)">' + I.plus.replace("<svg", '<svg style="width:20px;height:20px"') + '</div></div><div class="tx"><b>' + esc(MARCAS[m]) + "</b><span>Toque para pôr as datas</span></div></button>";
     const started = daysUntil(c.inicio) <= 0;
     const tot = Math.max(1, daysUntil(c.fim) - daysUntil(c.inicio) + 1);
@@ -318,11 +336,11 @@
   function vEstoque() {
     const all = produtos();
     let h = '<div class="wrap page-top"><div class="page-h"><h1>Estoque</h1><button class="btn btn-dark" data-act="novo-produto">' + I.plus + "Produto</button></div>";
-    if (!all.length) return h + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos da Natura e do Boticário com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar primeiro produto") + "</div>";
+    if (!all.length) return h + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos " + juntar(MINHAS.map(m => DA[m])) + " com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar primeiro produto") + "</div>";
     const l = all.filter(p => (filtro === "todas" || (filtro === "acabando" ? isLow(p) : marcaKey(p.marca) === filtro)) && (!busca || norm(p.nome).includes(norm(busca))));
     const nLow = all.filter(isLow).length;
     h += '<label class="search">' + I.search + '<input type="search" id="busca" placeholder="Procurar produto" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar produto"></label>';
-    h += '<div class="pills" role="group">' + [["todas", "Todos · " + all.length], ["natura", "Natura"], ["boticario", "Boticário"], ["acabando", "Acabando · " + nLow]].map(([k, t]) =>
+    h += '<div class="pills" role="group">' + [["todas", "Todos · " + all.length], ...MINHAS.map(m => [m, CURTA[m]]), ["acabando", "Acabando · " + nLow]].map(([k, t]) =>
       '<button class="pill" data-act="filtro" data-k="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + "</button>").join("") + "</div>";
     if (!l.length) h += '<div class="empty"><p>Nenhum produto encontrado.</p></div>';
     h += '<div class="list">' + l.map(prodCard).join("") + "</div></div>";
@@ -395,7 +413,7 @@
     const b = id ? S.vendas[id] : null;
     const ult = !b ? boletos().slice(-1)[0] : null;
     openSheet(b ? "Editar boleto" : "Novo boleto",
-      '<label class="field">O que é<input type="text" id="fb-desc" value="' + esc(b ? b.descricao : "") + '" placeholder="Ex: Pedido Natura ciclo 17"></label>' +
+      '<label class="field">O que é<input type="text" id="fb-desc" value="' + esc(b ? b.descricao : "") + '" placeholder="Ex: Pedido do ciclo 17"></label>' +
       '<div class="row"><label class="field">Valor<input type="text" inputmode="decimal" id="fb-valor" value="' + (b ? moneyInput(b.valor) : "") + '" placeholder="R$ 0,00"></label><label class="field">Vencimento<input type="date" id="fb-venc" value="' + (b ? b.vence : addDays(today(), 7)) + '"></label></div>' +
       '<div class="field">Parcela<span class="hint">Ex: 1 de 5, 3 de 5. Se for um boleto só, deixe 1 de 1.</span><div class="row parc-nr"><input type="number" inputmode="numeric" min="1" id="fb-p" value="' + (b ? b.parcela || 1 : 1) + '" aria-label="Número da parcela"><span>de</span><input type="number" inputmode="numeric" min="1" id="fb-t" value="' + (b ? b.total || 1 : 1) + '" aria-label="Total de parcelas"></div></div>' +
       (!b ? '<label class="check" id="fb-serie-w" hidden><input type="checkbox" id="fb-serie" checked><span id="fb-serie-t"></span></label>' : "") +
@@ -437,11 +455,11 @@
     let h = '<div class="wrap page-top"><div class="page-h"><h1>Ciclos</h1><button class="btn btn-dark" data-act="novo-ciclo">' + I.plus + "Ciclo</button></div>";
     h += '<p style="color:var(--ink-2)">Coloque as datas de cada ciclo. O app avisa 5 dias antes de fechar, até você marcar que já fez o pedido.</p>';
     const all = ciclos(), t = today();
-    ["natura", "boticario"].forEach(m => {
+    MINHAS.forEach(m => {
       const fut = all.filter(c => c.marca === m && c.fim >= t);
       const old = all.filter(c => c.marca === m && c.fim < t).slice(-1);
-      h += '<div class="brand-h"><span class="dot" style="background:var(--' + (m === "natura" ? "natura" : "boti") + ')"></span><h2>' + esc(MARCAS[m]) + "</h2></div>";
-      h += '<button class="btn btn-ghost btn-block" data-act="novo-ciclo" data-marca="' + m + '">' + I.plus + "Adicionar ciclo " + (m === "natura" ? "da Natura" : "do Boticário") + "</button>";
+      h += '<div class="brand-h"><span class="dot" style="background:' + COR[m] + '"></span><h2>' + esc(MARCAS[m]) + "</h2></div>";
+      h += '<button class="btn btn-ghost btn-block" data-act="novo-ciclo" data-marca="' + m + '">' + I.plus + "Adicionar ciclo " + DA[m] + "</button>";
       fut.forEach(c => h += cycCard(c));
       old.forEach(c => h += cycCard(c, true));
     });
@@ -470,31 +488,31 @@
     const t = toDate(today()), out = [];
     for (let i = 0; i < nMeses; i++) {
       const d = new Date(t.getFullYear(), t.getMonth() - i, 1), f = [isoDate(d), isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
-      const m = { d, natura: { v: 0, q: 0, prod: {} }, boticario: { v: 0, q: 0, prod: {} }, outra: { v: 0, q: 0, prod: {} } };
+      const m = { d }; [...PRINCIPAIS, "outra"].forEach(k => { m[k] = { v: 0, q: 0, prod: {} }; });
       vendasReais().filter(v => dentro(v.data, f)).forEach(v => {
-        const k = marcaVenda(v), x = m[k], nm = v.produtoNome || "Produto", q = Number(v.qtd) || 0;
+        const mv = marcaVenda(v), x = m[usoMarca(mv) ? mv : "outra"], nm = v.produtoNome || "Produto", q = Number(v.qtd) || 0;
         x.v += Number(v.valor) || 0; x.q += q;
         x.prod[nm] = x.prod[nm] || { nome: nm, q: 0, v: 0 }; x.prod[nm].q += q; x.prod[nm].v += Number(v.valor) || 0;
       });
-      ["natura", "boticario", "outra"].forEach(k => { m[k].top = Object.values(m[k].prod).sort((a, b) => b.q - a.q || b.v - a.v)[0] || null; });
+      [...PRINCIPAIS, "outra"].forEach(k => { m[k].top = Object.values(m[k].prod).sort((a, b) => b.q - a.q || b.v - a.v)[0] || null; });
       out.push(m);
     }
     return out;
   }
   function graficoMarcas(ms) {
     const meses = ms.slice().reverse(), n = meses.length;
-    const max = Math.max(1, ...meses.map(m => Math.max(m.natura.v, m.boticario.v)));
+    const max = Math.max(1, ...meses.map(m => Math.max(...MINHAS.map(k => m[k].v))));
     const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p) * p; })();
-    const W = 340, H = 190, L = 44, B = 26, T = 10, cw = (W - L - 6) / n, bw = Math.min(16, cw / 3);
+    const W = 340, H = 190, L = 44, B = 26, T = 10, cw = (W - L - 6) / n, nb = MINHAS.length, bw = Math.min(16, cw / (nb + 1));
     const y = v => T + (H - T - B) * (1 - v / nice);
     const fmtK = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toLocaleString("pt-BR");
-    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Vendas da Natura e do Boticário mês a mês">';
+    let svg = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Vendas ' + juntar(MINHAS.map(m => DA[m])) + ' mês a mês">';
     [0, .5, 1].forEach(k => { const v = nice * k, yy = y(v).toFixed(1); svg += '<line x1="' + L + '" x2="' + (W - 4) + '" y1="' + yy + '" y2="' + yy + '" class="grid"/><text x="' + (L - 6) + '" y="' + (+yy + 4) + '" class="ax" text-anchor="end">' + fmtK(v) + "</text>"; });
     svg += '<rect x="' + (L + cw * (n - 1) + 2).toFixed(1) + '" y="' + T + '" width="' + (cw - 4).toFixed(1) + '" height="' + (H - T - B + 4) + '" rx="10" class="now-bg"/>';
     meses.forEach((m, i) => {
       const cx = L + cw * i + cw / 2, hb = (v) => Math.max(v > 0 ? 2 : 0, (H - T - B) * v / nice);
-      svg += '<rect x="' + (cx - bw - 1).toFixed(1) + '" y="' + (H - B - hb(m.natura.v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(m.natura.v).toFixed(1) + '" rx="3" class="b-nat"><title>Natura ' + brl(m.natura.v) + "</title></rect>";
-      svg += '<rect x="' + (cx + 1).toFixed(1) + '" y="' + (H - B - hb(m.boticario.v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(m.boticario.v).toFixed(1) + '" rx="3" class="b-bot"><title>Boticário ' + brl(m.boticario.v) + "</title></rect>";
+      MINHAS.forEach((k, j) => { const x = cx - (nb * bw + (nb - 1) * 2) / 2 + j * (bw + 2), v = m[k].v;
+        svg += '<rect x="' + x.toFixed(1) + '" y="' + (H - B - hb(v)).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hb(v).toFixed(1) + '" rx="3" class="b-' + k + '"><title>' + CURTA[k] + " " + brl(v) + "</title></rect>"; });
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" class="ax' + (i === n - 1 ? " now" : "") + '" text-anchor="middle">' + (n > 6 ? MESES[m.d.getMonth()].charAt(0).toUpperCase() : MESES[m.d.getMonth()]) + "</text>";
     });
     return svg + "</svg>";
@@ -504,7 +522,7 @@
   const histDoc = (ano) => { const e = histEntry(ano); return e ? e[1] : null; };
   function vendasMes(ano, mes, marca) { // mes 0..11; usa o valor lançado à mão se houver, senão as vendas do app
     const h = histDoc(ano), mm = pad(mes + 1), hm = h && h.meses && h.meses[mm];
-    const ks = marca === "todas" ? ["natura", "boticario"] : [marca];
+    const ks = marca === "todas" ? PRINCIPAIS : [marca];
     if (hm && ks.some(k => hm[k] !== undefined && hm[k] !== null && hm[k] !== "")) return { v: ks.reduce((s, k) => s + (Number(hm[k]) || 0), 0), manual: true };
     const f = [ano + "-" + mm + "-01", isoDate(new Date(ano, mes + 1, 0))];
     return { v: vendasReais().filter(v => dentro(v.data, f) && (marca === "todas" ? true : marcaVenda(v) === marca)).reduce((s, v) => s + (Number(v.valor) || 0), 0), manual: false };
@@ -526,7 +544,7 @@
     const totAnt = ant.reduce((s, x) => s + x.v, 0);
     const pct = (a, b) => b > 0 ? Math.round((a / b - 1) * 100) : null;
     const pctTxt = (n) => n === null ? "" : (n >= 0 ? "+" : "−") + Math.abs(n) + "%";
-    let h = '<div class="pills" role="group">' + [["todas", "Tudo"], ["natura", "Natura"], ["boticario", "Boticário"]].map(([k, t]) => '<button class="pill" data-act="ano-marca" data-k="' + k + '" aria-pressed="' + (anoMarca === k) + '">' + t + "</button>").join("") + "</div>";
+    let h = '<div class="pills" role="group">' + [["todas", "Tudo"], ...MINHAS.map(m => [m, CURTA[m]])].map(([k, t]) => '<button class="pill" data-act="ano-marca" data-k="' + k + '" aria-pressed="' + (anoMarca === k) + '">' + t + "</button>").join("") + "</div>";
     const temAnt = totAnt > 0;
     if (!temAnt) h += '<div class="alt"><b>Coloque as vendas de ' + P + '</b><p>Lance quanto você vendeu em cada mês do ano passado. O app compara com ' + A + " e faz a projeção dos próximos meses.</p></div>";
     h += '<button class="btn ' + (temAnt ? "btn-ghost" : "btn-primary") + ' btn-block" data-act="hist-ano" data-k="' + P + '">' + I.pencil + (temAnt ? "Editar as vendas de " + P : "Lançar as vendas de " + P) + "</button>";
@@ -553,7 +571,7 @@
     svg += "</svg>";
     h += '<div class="card-r"><div class="r-h"><b>' + P + " × " + A + '</b><span class="legend"><i class="lg-ant"></i>' + P + ' <i class="lg-atu"></i>' + A + ' <i class="lg-proj"></i>Projeção</span></div><div class="chart-wrap">' + svg + "</div></div>";
     // tabela
-    h += '<div class="card-r"><div class="r-h"><b>Mês a mês</b><span>' + (anoMarca === "todas" ? "Natura + Boticário" : MARCAS[anoMarca]) + "</span></div>";
+    h += '<div class="card-r"><div class="r-h"><b>Mês a mês</b><span>' + (anoMarca === "todas" ? "Todas as marcas" : MARCAS[anoMarca]) + "</span></div>";
     h += '<div class="yy"><div class="yy-r yy-h"><span>Mês</span><span>' + P + "</span><span>" + A + "</span><span></span></div>";
     for (let m = 0; m < 12; m++) {
       const fut = m > mAtual, d = fut || !atu[m].v || m === mAtual ? null : pct(atu[m].v, ant[m].v);
@@ -565,17 +583,19 @@
   function fHistorico(ano) {
     const h = histDoc(ano) || { tipo: "historico", ano, meses: {} };
     const val = (mm, k) => { const x = h.meses[mm]; return x && x[k] !== undefined && x[k] !== "" ? moneyInput(x[k]) : ""; };
+    // Marca que não está em uso, mas já tem valor neste ano, também aparece para não se perder.
+    const ks = PRINCIPAIS.filter(k => MINHAS.includes(k) || Object.values(h.meses).some(x => x && x[k]));
     let rows = "";
     for (let m = 0; m < 12; m++) { const mm = pad(m + 1), nm = MESES_LONGO[m];
-      rows += '<div class="hi-r"><span class="hi-m">' + nm.charAt(0).toUpperCase() + nm.slice(1) + '</span><input type="text" inputmode="decimal" data-mm="' + mm + '" data-k="natura" value="' + val(mm, "natura") + '" placeholder="R$ 0" aria-label="Natura em ' + nm + '"><input type="text" inputmode="decimal" data-mm="' + mm + '" data-k="boticario" value="' + val(mm, "boticario") + '" placeholder="R$ 0" aria-label="Boticário em ' + nm + '"></div>'; }
+      rows += '<div class="hi-r"><span class="hi-m">' + nm.charAt(0).toUpperCase() + nm.slice(1) + '</span>' + ks.map(k => '<input type="text" inputmode="decimal" data-mm="' + mm + '" data-k="' + k + '" value="' + val(mm, k) + '" placeholder="R$ 0" aria-label="' + CURTA[k] + " em " + nm + '">').join("") + '</div>'; }
     openSheet("Vendas de " + ano,
       '<p style="color:var(--ink-2)">Coloque quanto você vendeu em cada mês. Pode deixar em branco o que não souber. Esses valores são usados só para comparar e projetar.</p>' +
-      '<div class="hi"><div class="hi-r hi-h"><span></span><span class="chip natura">Natura</span><span class="chip boticario">Boticário</span></div>' + rows + '</div><div class="summary" id="hi-sum"></div>' +
+      '<div class="hi hi-' + ks.length + '"><div class="hi-r hi-h"><span></span>' + ks.map(k => '<span class="chip ' + k + '">' + CURTA[k] + "</span>").join("") + "</div>" + rows + '</div><div class="summary" id="hi-sum"></div>' +
       '<button class="btn btn-primary btn-block" id="hi-ok">' + I.check + "Salvar " + ano + "</button>",
       sh => {
         const ins = sh.querySelectorAll(".hi input");
-        const upd = () => { let n = 0, b = 0; ins.forEach(i => { const v = parseMoney(i.value); if (i.dataset.k === "natura") n += v; else b += v; });
-          $("#hi-sum", sh).innerHTML = '<div class="ln"><span>Natura no ano</span><b>' + brl(n) + '</b></div><div class="ln"><span>Boticário no ano</span><b>' + brl(b) + '</b></div><div class="ln"><span>Total</span><b>' + brl(n + b) + "</b></div>"; };
+        const upd = () => { const t = {}; ks.forEach(k => { t[k] = 0; }); ins.forEach(i => { t[i.dataset.k] += parseMoney(i.value); });
+          $("#hi-sum", sh).innerHTML = [...ks.map(k => [CURTA[k] + " no ano", t[k]]), ["Total", ks.reduce((s, k) => s + t[k], 0)]].map(([a, v]) => '<div class="ln"><span>' + a + "</span><b>" + brl(v) + "</b></div>").join(""); };
         ins.forEach(i => i.oninput = upd); upd();
         $("#hi-ok", sh).onclick = () => {
           const meses = {};
@@ -589,14 +609,14 @@
     const ms = porMarca(relMeses);
     const tot = k => ms.reduce((s, m) => s + m[k].v, 0);
     let h = '<div class="pills" role="group">' + [[6, "Últimos 6 meses"], [12, "Últimos 12 meses"]].map(([k, t]) => '<button class="pill" data-act="rel-meses" data-k="' + k + '" aria-pressed="' + (relMeses === k) + '">' + t + "</button>").join("") + "</div>";
-    h += '<div class="kpis kpis-2"><div class="kpi nat"><span class="lbl">Natura</span><span class="val num">' + brl(tot("natura")) + '</span><span class="sub">em ' + relMeses + ' meses</span></div><div class="kpi bot"><span class="lbl">O Boticário</span><span class="val num">' + brl(tot("boticario")) + '</span><span class="sub">em ' + relMeses + " meses</span></div></div>";
-    h += '<div class="card-r"><div class="r-h"><b>Vendas por marca</b><span class="legend"><i class="lg-nat"></i>Natura <i class="lg-bot"></i>Boticário</span></div><div class="chart-wrap">' + graficoMarcas(ms) + "</div></div>";
+    h += '<div class="kpis kpis-2 n' + MINHAS.length + '">' + MINHAS.map(k => '<div class="kpi ' + k + '"><span class="lbl">' + MARCAS[k] + '</span><span class="val num">' + brl(tot(k)) + '</span><span class="sub">em ' + relMeses + " meses</span></div>").join("") + "</div>";
+    h += '<div class="card-r"><div class="r-h"><b>Vendas por marca</b><span class="legend">' + MINHAS.map(k => '<i class="lg-' + k + '"></i>' + CURTA[k]).join(" ") + '</span></div><div class="chart-wrap">' + graficoMarcas(ms) + "</div></div>";
     h += '<div class="sec-h"><h2>Mês a mês</h2></div>';
-    const linha = (k, m) => { const x = m[k]; return '<div class="mm-ln ' + k + '"><div class="mm-top"><span class="chip ' + k + '">' + (k === "natura" ? "Natura" : "O Boticário") + '</span><b class="num">' + brl(x.v) + '</b></div><div class="mm-sub">' +
+    const linha = (k, m) => { const x = m[k]; return '<div class="mm-ln ' + k + '"><div class="mm-top"><span class="chip ' + k + '">' + (k === "outra" ? CURTA.outra : MARCAS[k]) + '</span><b class="num">' + brl(x.v) + '</b></div><div class="mm-sub">' +
       (x.top ? '<span class="mm-top-p">' + I.trophy + "<span>Mais vendido: <b>" + esc(x.top.nome) + "</b> · " + x.top.q + " unid.</span></span>" : "<span>Nenhuma venda</span>") + (x.q ? '<span class="mm-q num">' + x.q + " unid. no mês</span>" : "") + "</div></div>"; };
     ms.forEach((m, i) => {
       const nome = MESES_LONGO[m.d.getMonth()], tit = nome.charAt(0).toUpperCase() + nome.slice(1) + (m.d.getFullYear() !== new Date().getFullYear() ? " de " + m.d.getFullYear() : "") + (i === 0 ? " (este mês)" : "");
-      h += '<div class="card-r mm"><div class="r-h"><b>' + tit + '</b><span class="num">' + brl(m.natura.v + m.boticario.v + m.outra.v) + "</span></div>" + linha("natura", m) + linha("boticario", m) + "</div>";
+      h += '<div class="card-r mm"><div class="r-h"><b>' + tit + '</b><span class="num">' + brl([...MINHAS, "outra"].reduce((s, k) => s + m[k].v, 0)) + "</span></div>" + MINHAS.map(k => linha(k, m)).join("") + (m.outra.q ? linha("outra", m) : "") + "</div>";
     });
     return h;
   }
@@ -678,10 +698,10 @@
   function fGasto(g) {
     const ed = !!g.id;
     openSheet(ed ? "Editar gasto" : "Anotar gasto",
-      '<p style="color:var(--ink-2)">Anote quanto você pagou no pedido da Natura ou do Boticário. Entra no relatório de gastos.</p>' +
+      '<p style="color:var(--ink-2)">Anote quanto você pagou no pedido da marca. Entra no relatório de gastos.</p>' +
       '<label class="field">Valor do pedido<input type="text" inputmode="decimal" id="fg-valor" value="' + esc(g.valor ? moneyInput(g.valor) : "") + '" placeholder="R$ 0,00"></label>' +
-      '<label class="field">Marca' + marcaSel("fg-marca", g.marca || "natura") + "</label>" +
-      '<label class="field">Descrição<input type="text" id="fg-desc" value="' + esc(g.descricao || "") + '" placeholder="Ex: Pedido Natura ciclo 18"></label>' +
+      '<label class="field">Marca' + marcaSel("fg-marca", g.marca || MINHAS[0]) + "</label>" +
+      '<label class="field">Descrição<input type="text" id="fg-desc" value="' + esc(g.descricao || "") + '" placeholder="Ex: Pedido do ciclo 18"></label>' +
       '<label class="field">Data<input type="date" id="fg-data" value="' + esc(g.data || today()) + '"></label>' +
       '<p class="err" id="fg-err" hidden></p><button class="btn btn-primary btn-block" id="fg-ok">' + I.check + "Salvar gasto</button>" +
       (ed ? '<div id="fg-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar gasto</button></div>" : '<button class="btn btn-line btn-block" data-act="fechar">Agora não</button>'),
@@ -1118,7 +1138,7 @@
     clearTimeout(toastT); toastT = setTimeout(() => r.innerHTML = "", 3400);
   }
   const showErr = (sh, sel, msg) => { const e = $(sel, sh); e.textContent = msg; e.hidden = false; };
-  const marcaSel = (id, val, semOutra) => '<select id="' + id + '">' + Object.entries(MARCAS).filter(([k]) => !(semOutra && k === "outra")).map(([k, l]) => '<option value="' + k + '"' + (val === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
+  const marcaSel = (id, val, semOutra) => '<select id="' + id + '">' + Object.entries(MARCAS).filter(([k]) => k === val || (k === "outra" ? !semOutra : MINHAS.includes(k))).map(([k, l]) => '<option value="' + k + '"' + (val === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
   const parcSel = (id, sel) => '<select id="' + id + '">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => '<option value="' + n + '"' + (n === sel ? " selected" : "") + ">" + n + (n === 1 ? "x (uma vez)" : "x") + "</option>").join("") + "</select>";
   function askConfirm(area, q, yesLabel, yes, back) {
     area.innerHTML = '<div class="confirm"><b></b><div class="row"><button class="btn btn-ghost" data-no>Cancelar</button><button class="btn btn-red" data-yes>' + esc(yesLabel) + "</button></div></div>";
@@ -1132,7 +1152,7 @@
     const seen = new Set(), out = [];
     const add = (nome, marca, extra) => { const k = norm(nome); if (seen.has(k)) return; const hay = k + " " + norm(extra || ""); if (t.every(w => hay.includes(w))) { seen.add(k); out.push({ nome, marca }); } };
     produtos().forEach(p => add(p.nome, p.marca));
-    (window.CATALOGO || []).forEach(c => add(c.nome, c.marca, c.linha + " " + c.cat + " " + MARCAS[c.marca]));
+    (window.CATALOGO || []).filter(c => usoMarca(c.marca)).forEach(c => add(c.nome, c.marca, c.linha + " " + c.cat + " " + MARCAS[c.marca]));
     const first = norm(t[0]);
     out.sort((a, b) => (norm(b.nome).startsWith(first) - norm(a.nome).startsWith(first)));
     return out.slice(0, 8);
@@ -1169,7 +1189,7 @@
   const RE_DIN = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/g;
   const dinheiros = (l) => (l.match(RE_DIN) || []).map(x => parseMoney(x));
   function acharProdutos(texto) {
-    const cat = (window.CATALOGO || []).map(x => ({ nome: x.nome, marca: x.marca, tk: norm(x.nome).split(/[^a-z0-9]+/).filter(t => t.length >= 3) }));
+    const cat = (window.CATALOGO || []).filter(x => usoMarca(x.marca)).map(x => ({ nome: x.nome, marca: x.marca, tk: norm(x.nome).split(/[^a-z0-9]+/).filter(t => t.length >= 3) }));
     produtos().forEach(p => cat.push({ nome: p.nome, marca: p.marca, tk: norm(p.nome).split(/[^a-z0-9]+/).filter(t => t.length >= 3), meu: true }));
     const out = [];
     texto.split(/\n+/).map(l => l.trim()).filter(l => l.replace(/[^a-zA-ZÀ-ú]/g, "").length >= 4).forEach(l => {
@@ -1186,7 +1206,9 @@
     const m = {}; out.forEach(x => { const k = norm(x.nome); if (m[k]) m[k].qtd += x.qtd; else m[k] = x; });
     return Object.values(m);
   }
-  const marcaNoTexto = (t) => { const n = norm(t); return /botic/.test(n) ? "boticario" : /natura/.test(n) ? "natura" : ""; };
+  // Notas do grupo podem citar Natura e Avon juntas: vale a que aparece mais.
+  const marcaNoTexto = (t) => { const n = norm(t), c = (re) => (n.match(re) || []).length; const na = c(/natura(?!l)/g), av = c(/\bavon\b/g);
+    return /botic/.test(n) ? "boticario" : av > na ? "avon" : na ? "natura" : ""; };
   function dadosCliente(texto) {
     const linhas = texto.split(/\n+/).map(l => l.trim()).filter(Boolean), n = norm(texto);
     const tel = (texto.match(/\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}/) || [""])[0];
@@ -1204,7 +1226,7 @@
     const dm = texto.match(/(\d{2})[\/.-](\d{2})[\/.-](\d{2,4})/); let data = "";
     if (dm) { const a = dm[3].length === 2 ? "20" + dm[3] : dm[3]; data = a + "-" + dm[2] + "-" + dm[1]; if (isNaN(toDate(data))) data = ""; }
     const ciclo = (norm(texto).match(/ciclo\s*(\d{1,2})/) || [])[1];
-    const marca = marcaNoTexto(texto) || "natura";
+    const marca = marcaNoTexto(texto) || MINHAS[0];
     return { valor: total, marca, data: data && data <= today() ? data : today(), descricao: "Pedido " + MARCAS[marca] + (ciclo ? " ciclo " + ciclo : "") };
   }
   function fLerFoto(tipoIni) {
@@ -1239,7 +1261,7 @@
             else h = '<p class="lf-h"><b>' + ps.length + (ps.length === 1 ? " produto encontrado" : " produtos encontrados") + "</b>. Confira, corrija e desmarque o que não for.</p>" +
               '<div class="lf-list">' + ps.map((x, i) => '<div class="lf-it' + (x.ok ? "" : " incerto") + '" data-i="' + i + '"><label class="lf-ck"><input type="checkbox"' + (x.ok ? " checked" : "") + '></label><div class="lf-f"><input type="text" class="lf-nome" value="' + esc(x.nome) + '" aria-label="Nome do produto">' +
                 '<div class="row"><label class="field">Qtd<input type="number" inputmode="numeric" min="1" class="lf-q" value="' + x.qtd + '"></label><label class="field">Preço<input type="text" inputmode="decimal" class="lf-p" value="' + (x.preco ? moneyInput(x.preco) : "") + '" placeholder="R$ 0,00"></label>' +
-                '<label class="field">Marca' + marcaSel("lf-m" + i, x.marca || marcaNoTexto(limpo) || "natura") + "</label></div>" + (x.ok ? "" : '<span class="lf-warn">Não achei no catálogo, confira o nome</span>') + "</div></div>").join("") + "</div>" +
+                '<label class="field">Marca' + marcaSel("lf-m" + i, x.marca || marcaNoTexto(limpo) || MINHAS[0]) + "</label></div>" + (x.ok ? "" : '<span class="lf-warn">Não achei no catálogo, confira o nome</span>') + "</div></div>").join("") + "</div>" +
               '<button class="btn btn-primary btn-block" id="lf-ok">' + I.check + "Colocar no estoque</button>" + h;
             res.innerHTML = h;
             const ok = $("#lf-ok", sh); if (!ok) return;
@@ -1249,7 +1271,7 @@
                 if (!$("input[type=checkbox]", it).checked) return;
                 const nome = $(".lf-nome", it).value.trim(); if (!nome) return;
                 const q = Math.max(1, parseInt($(".lf-q", it).value, 10) || 1), preco = parseMoney($(".lf-p", it).value), marca = $("select", it).value;
-                const ex = produtos().find(p => norm(p.nome) === norm(nome));
+                const ex = todosProdutos().find(p => norm(p.nome) === norm(nome));
                 if (ex) { const pp = Object.assign({}, S.produtos[ex.id], { qtd: (Number(ex.qtd) || 0) + q }); if (!pp.preco && preco) pp.preco = preco; put("produtos", ex.id, pp); }
                 else put("produtos", uid(), { nome, marca, qtd: q, preco, minimo: 1, foto: "", criadoEm: today() });
                 n++; u += q;
@@ -1288,7 +1310,7 @@
     let foto = p && p.foto ? p.foto : "";
     openSheet(p ? "Editar produto" : "Novo produto",
       '<div class="field"><label for="fp-nome">Nome do produto</label><span class="hint">Digite um pedaço do nome e escolha na lista.</span><div class="ac"><input type="text" id="fp-nome" autocomplete="off" value="' + esc(p ? p.nome : preNome || "") + '" placeholder="Ex: kaiak, tododia, lily…"><div class="ac-list" id="fp-sug" hidden></div></div></div>' +
-      '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (filtro === "natura" || filtro === "boticario" ? filtro : "natura")) + "</label>" +
+      '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (MINHAS.includes(filtro) ? filtro : MINHAS[0])) + "</label>" +
       '<div class="field">Foto<div class="photo"><div class="ph" id="fp-ph"></div><div class="ph-acts"><label class="btn btn-soft" for="fp-file">' + I.camera + 'Tirar foto</label><input type="file" id="fp-file" accept="image/*" capture="environment" hidden><label class="btn btn-ghost" for="fp-gal">' + I.image + 'Escolher da galeria</label><input type="file" id="fp-gal" accept="image/*" hidden>' +
       '<a class="btn btn-ghost" id="fp-google" target="_blank" rel="noopener">' + I.search + 'Ver fotos no Google</a><button type="button" class="btn btn-line" id="fp-rm" hidden>' + I.trash + "Tirar a foto</button></div></div></div>" +
       '<div class="row"><label class="field">Quantidade<input type="number" inputmode="numeric" min="0" id="fp-qtd" value="' + (p ? Number(p.qtd) || 0 : 1) + '"></label>' +
@@ -1301,7 +1323,7 @@
         const drawFoto = () => {
           $("#fp-ph", sh).innerHTML = foto ? '<img alt="" src="' + esc(foto) + '">' : I.bag;
           $("#fp-rm", sh).hidden = !foto;
-          $("#fp-google", sh).href = fotoGoogle(nomeEl.value || "Natura", $("#fp-marca", sh).value);
+          $("#fp-google", sh).href = fotoGoogle(nomeEl.value || MARCAS[MINHAS[0]], $("#fp-marca", sh).value);
         };
         const drawSug = () => {
           const l = sugestoes(nomeEl.value);
@@ -1622,7 +1644,7 @@
   }
 
   function fCiclo(id, marca) {
-    const c = id ? S.ciclos[id] : null; const m = c ? c.marca : (marca || "natura");
+    const c = id ? S.ciclos[id] : null; const m = c ? c.marca : (marca || MINHAS[0]);
     const ult = !c ? ciclos().filter(x => x.marca === m).pop() : null;
     const ini = c ? c.inicio : ult && ult.fim >= addDays(today(), -30) ? addDays(ult.fim, 1) : today();
     const fim = c ? c.fim : addDays(ini, 20);
@@ -1656,6 +1678,7 @@
       '<button class="btn btn-ghost btn-block" data-act="cfg-niveis">' + I.trophy + "Níveis das clientes</button>" +
       '<button class="btn btn-ghost btn-block" data-act="ler-foto">' + I.camera + "Preencher por foto</button>" +
       (user ? '<button class="btn btn-ghost btn-block" data-act="meu-nome">' + I.pencil + (NOME ? "Mudar meu nome" : "Colocar meu nome") + "</button>" : "") +
+      '<button class="btn btn-ghost btn-block" data-act="minhas-marcas">' + I.bag + "Marcas que eu vendo</button>" +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
@@ -1670,6 +1693,36 @@
   }
 
 
+  // Botões para marcar uma ou mais marcas (criar conta e ajustes)
+  const escolhaMarcas = (sel) => '<div class="mk" role="group" aria-label="Marcas que você vende">' + PRINCIPAIS.map(m => '<label class="mk-i ' + m + '"><input type="checkbox" value="' + m + '"' + (sel.includes(m) ? " checked" : "") + '><span class="dot" style="background:' + COR[m] + '"></span><b>' + MARCAS[m] + '</b><span class="mk-c">' + I.check + "</span></label>").join("") + "</div>";
+  const marcasMarcadas = (el) => limparMarcas([...el.querySelectorAll(".mk input:checked")].map(i => i.value));
+  function fMarcas() {
+    openSheet("Marcas que eu vendo",
+      '<p style="color:var(--ink-2)">O app mostra só as marcas que você marcar: produtos, ciclos, sugestões e relatórios. Dá para mudar quando quiser.</p>' + escolhaMarcas(MINHAS) +
+      '<p class="hint" id="mk-av" hidden></p><p class="err" id="mk-err" hidden></p><button class="btn btn-primary btn-block" id="mk-ok">' + I.check + "Salvar marcas</button>",
+      sh => {
+        const upd = () => {
+          const sel = marcasMarcadas(sh), fora = PRINCIPAIS.filter(m => !sel.includes(m)).map(m => [m, todosProdutos().filter(p => p.marca === m).length]).filter(x => x[1]);
+          const av = $("#mk-av", sh); av.hidden = !fora.length;
+          av.textContent = fora.length ? "Nada é apagado: " + juntar(fora.map(([m, n]) => n + (n === 1 ? " produto " : " produtos ") + DA[m])) + (fora.length === 1 && fora[0][1] === 1 ? " fica guardado e volta" : " ficam guardados e voltam") + " quando você marcar de novo." : "";
+        };
+        sh.querySelectorAll(".mk input").forEach(i => i.onchange = upd); upd();
+        $("#mk-ok", sh).onclick = async () => {
+          const marcas = marcasMarcadas(sh), btn = $("#mk-ok", sh);
+          if (!marcas.length) return showErr(sh, "#mk-err", "Marque pelo menos uma marca.");
+          if (user) {
+            btn.disabled = true;
+            let r; try { r = await sb.auth.updateUser({ data: { marcas } }); } catch (e) { r = { error: e }; }
+            btn.disabled = false;
+            if (r.error) return showErr(sh, "#mk-err", "Não deu para salvar. Confira a internet e tente de novo.");
+            user = r.data.user; lerNome(user);
+          } else { writeJSON("estoque-jacque:demo:marcas", marcas); lerMarcas(null); }
+          if (!MINHAS.includes(filtro) && filtro !== "acabando") filtro = "todas";
+          if (!MINHAS.includes(anoMarca)) anoMarca = "todas";
+          closeSheet(); render(); toast("Marcas salvas");
+        };
+      });
+  }
   function fNome() {
     openSheet("Seu nome",
       '<label class="field">Como podemos te chamar?<span class="hint">Aparece no início do app e nas mensagens para as clientes.</span><input type="text" id="fn-nome" maxlength="30" autocomplete="given-name" value="' + esc(NOME) + '"></label>' +
@@ -1742,6 +1795,7 @@
       case "fechar": closeSheet(); break;
       case "menu": fMenu(); break;
       case "meu-nome": fNome(); break;
+      case "minhas-marcas": fMarcas(); break;
       case "ler-foto": fLerFoto(); break;
       case "novo-boleto": fBoleto(null); break;
       case "ver-boleto": fBoleto(id); break;
@@ -1831,8 +1885,8 @@
   function showLogin(modo) {
     $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
     const criar = modo === "criar";
-    L.innerHTML = '<div class="login-in"><div class="logo">' + I.box + "</div><div><h1>" + esc(APP) + '</h1><p class="lead">Produtos, clientes e ciclos da Natura e do Boticário, no seu celular.</p></div>' +
-      '<form id="lf" novalidate>' + (criar ? '<label class="field">Seu nome<input type="text" id="l-nome" maxlength="30" autocomplete="given-name" placeholder="Ex: Maria"></label>' : "") + '<label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
+    L.innerHTML = '<div class="login-in"><div class="logo">' + I.box + "</div><div><h1>" + esc(APP) + '</h1><p class="lead">Produtos, clientes e ciclos da Natura, do Boticário e da Avon, no seu celular.</p></div>' +
+      '<form id="lf" novalidate>' + (criar ? '<label class="field">Seu nome<input type="text" id="l-nome" maxlength="30" autocomplete="given-name" placeholder="Ex: Maria"></label><div class="field">Quais marcas você vende?<span class="hint">Marque uma ou mais. Dá para mudar depois.</span>' + escolhaMarcas([]) + "</div>" : "") + '<label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
       '<label class="field">Senha<input type="password" id="l-senha" autocomplete="' + (criar ? "new-password" : "current-password") + '" placeholder="' + (criar ? "Pelo menos 6 letras ou números" : "Sua senha") + '"></label>' +
       '<p class="err" id="l-err" hidden></p><button class="btn btn-primary btn-block" type="submit">' + (criar ? "Criar minha conta" : "Entrar") + "</button>" +
       '<button type="button" class="switch" id="l-sw">' + (criar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta") + "</button></form>" +
@@ -1844,8 +1898,10 @@
       if (!email || !senha) { err.textContent = "Preencha o e-mail e a senha."; err.hidden = false; return; }
       const nome = criar ? $("#l-nome").value.trim() : "";
       if (criar && !nome) { err.textContent = "Escreva o seu nome."; err.hidden = false; return; }
+      const marcas = criar ? marcasMarcadas(L) : [];
+      if (criar && !marcas.length) { err.textContent = "Marque pelo menos uma marca."; err.hidden = false; return; }
       const btn = $("#lf button[type=submit]"); btn.disabled = true; btn.textContent = "Aguarde…";
-      const r = criar ? await sb.auth.signUp({ email, password: senha, options: { data: { nome }, emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password: senha });
+      const r = criar ? await sb.auth.signUp({ email, password: senha, options: { data: { nome, marcas }, emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password: senha });
       btn.disabled = false; btn.textContent = criar ? "Criar minha conta" : "Entrar";
       if (r.error) {
         const m = r.error.message || "";
@@ -1869,7 +1925,7 @@
   }
 
   async function boot() {
-    if (!sb) { $("#shell").hidden = false; loadCache(); garantirCodigos(); render(); ajuda.aoEntrar(); return; }
+    if (!sb) { lerMarcas(null); $("#shell").hidden = false; loadCache(); garantirCodigos(); render(); ajuda.aoEntrar(); return; }
     const { data } = await sb.auth.getSession();
     if (data.session) enter(data.session.user); else showLogin("entrar");
     sb.auth.onAuthStateChange((ev, session) => {
