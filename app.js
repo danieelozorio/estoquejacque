@@ -123,6 +123,11 @@
   // Aparência: fica só neste aparelho. O index.html lê a mesma chave antes de desenhar a tela.
   const temaEscuro = () => document.documentElement.classList.contains("escuro");
   function mudarTema(escuro) { document.documentElement.classList.toggle("escuro", escuro); writeJSON("estoque-jacque:tema", escuro ? "escuro" : "claro"); }
+  const CORES = [["rosa", "Rosa"], ["roxo", "Roxo"], ["azul", "Azul"], ["verde", "Verde"], ["grafite", "Grafite"]];
+  const corApp = () => document.documentElement.dataset.cor || "rosa";
+  // Barra do celular acompanha a cor do cabeçalho
+  const pintarBarra = () => { const c = getComputedStyle(document.documentElement).getPropertyValue("--fundo-2").trim(); if (c) $('meta[name="theme-color"]').content = c; };
+  function mudarCor(k) { if (k === "rosa") delete document.documentElement.dataset.cor; else document.documentElement.dataset.cor = k; writeJSON("estoque-jacque:cor", k); pintarBarra(); }
   function saveCache() { writeJSON(cacheKey(), S); }
   function loadCache() { const c = readJSON(cacheKey(), null); COLS.forEach(k => S[k] = (c && c[k]) || {}); }
 
@@ -2010,6 +2015,7 @@
     openSheet("Menu",
       (user ? '<p style="color:var(--ink-2)">Entrou como <b style="color:var(--ink)"></b></p>' : "") +
       '<span class="field-lbl" id="m-tema-l">Aparência</span><div class="seg" role="group" aria-labelledby="m-tema-l" id="m-tema"><button type="button" data-t="claro" aria-pressed="' + !temaEscuro() + '">' + I.sun + 'Claro</button><button type="button" data-t="escuro" aria-pressed="' + temaEscuro() + '">' + I.moon + "Escuro</button></div>" +
+      '<div class="cr" role="group" aria-label="Cor do app" id="m-cor">' + CORES.map(([k, t]) => '<button type="button" class="cr-' + k + '" data-c="' + k + '" aria-pressed="' + (corApp() === k) + '"><i>' + I.check + "</i>" + t + "</button>").join("") + "</div>" +
       '<button class="btn btn-primary btn-block" data-act="instalar">' + I.download + (ehCelular() ? "Instalar app no celular" : "Instalar app no computador") + "</button>" +
       '<button class="btn btn-ghost btn-block" data-act="go" data-tab="caixa">' + I.wallet + "Caixa do dia e fechamento</button>" +
       '<button class="btn btn-ghost btn-block" data-act="guias">' + ajuda.icone + "Como usar</button>" +
@@ -2023,6 +2029,8 @@
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
       sh => {
         if (user) $("p b", sh).textContent = user.email;
+        const cbs = sh.querySelectorAll("#m-cor button");
+        cbs.forEach(b => b.onclick = () => { mudarCor(b.dataset.c); cbs.forEach(x => x.setAttribute("aria-pressed", x === b)); });
         const bts = sh.querySelectorAll("#m-tema button");
         bts.forEach(b => b.onclick = () => { mudarTema(b.dataset.t === "escuro"); bts.forEach(x => x.setAttribute("aria-pressed", x === b)); });
         $("#m-backup", sh).onclick = () => {
@@ -2280,7 +2288,7 @@
       if (!session && user) { user = null; NOME = ""; ajuda.fechar(); COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
     });
   }
-  spriteNiveis();
+  spriteNiveis(); pintarBarra();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   boot();
 })();

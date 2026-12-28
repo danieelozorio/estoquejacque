@@ -1,0 +1,82 @@
+/* Cores do app (Menu, em Aparência). Rosa é o padrão e mora em style.css e escuro.css.
+   Cada tema tem a mesma claridade do rosa, só muda o matiz, para o texto continuar legível.
+   Marcas, pago, atraso, níveis e aniversários não mudam com o tema. */
+
+/* Roxo */
+[data-cor="roxo"] {
+  --rose: #9838b8; --rose-2: #b35ad8; --rose-soft: #f1e7fa; --plum: #251734; --plum-2: #3b244a;
+  --bg: #f4f2f8; --line: #e9e5f0; --cor: #9838b8; --cor-cl: #c16ae7; --cor-cl2: #bd64e4;
+  --cor-esc: #7f2e9b; --cor-esc2: #8c31a8; --fundo-1: #402353; --fundo-2: #251734; --fundo-3: #1b1027;
+  --fundo-0: #5b3171; --fundo-4: #321d42; --fundo-5: #4e2a65; --fundo-6: #743588; --fundo-7: #75358a;
+  --luz: #f1e8f9; --suave: #f0ecf5; --suave-2: #f7f5fb; --suave-3: #f5f2f9; --marcado: #f4eff9;
+  --marcado-2: #f1edf7; --suave-4: #faf8fd; --marcado-3: #ebe4f4; --linha-2: #ded3ec; --linha-3: #d4cae2;
+  --brilho: #b8b4fe; --cor-rgb: 152, 56, 184; --cor-cl-rgb: 193, 106, 231; --cor-cl2-rgb: 189, 100, 228; --brilho-rgb: 184, 180, 254;
+}
+.escuro[data-cor="roxo"] {
+  --rose: #d594f7; --rose-2: #c16ae7; --rose-soft: #382444; --plum: #6c4688; --plum-2: #4f3063;
+  --bg: #15101a; --card: #211c2a; --line: #393244; --baixo: #2a2434; --marcado: #352844;
+  --botao-2: #4a2e5f; --aviso-2: #362245; --plum-tx: #d8c2ed; --plum-soft: #3a2c49; --contorno: #b291d0;
+  --luz: #291c37; --tecla: #393146; --aberto: #31293d; --numero: #dba8f9; --alca: #514860;
+  --linha-2: #534266; --linha-3: #564b66; --card-rgb: 33, 28, 42; --rose-rgb: 213, 148, 247;
+}
+
+/* Azul */
+[data-cor="azul"] {
+  --rose: #0065dc; --rose-2: #2684fb; --rose-soft: #e0eefe; --plum: #0d1e3a; --plum-2: #1d2d53;
+  --bg: #f0f4f8; --line: #e0e8f2; --cor: #0065dc; --cor-cl: #4595ff; --cor-cl2: #3a90ff;
+  --cor-esc: #0154b7; --cor-esc2: #025bcc; --fundo-1: #1b305e; --fundo-2: #0d1e3a; --fundo-3: #08162a;
+  --fundo-0: #2b4283; --fundo-4: #15274b; --fundo-5: #203974; --fundo-6: #3a4ba3; --fundo-7: #394ca5;
+  --luz: #e1eefc; --suave: #e9eff6; --suave-2: #f3f7fb; --suave-3: #f0f4fa; --marcado: #ecf1fb;
+  --marcado-2: #eaf0f9; --suave-4: #f7f9fe; --marcado-3: #dfe8f7; --linha-2: #cbdaf1; --linha-3: #c3d0e6;
+  --brilho: #5dcdfa; --cor-rgb: 0, 101, 220; --cor-cl-rgb: 69, 149, 255; --cor-cl2-rgb: 58, 144, 255; --brilho-rgb: 93, 205, 250;
+}
+.escuro[data-cor="azul"] {
+  --rose: #7eb6ff; --rose-2: #4595ff; --rose-soft: #172f4b; --plum: #375798; --plum-2: #273e6f;
+  --bg: #0d131c; --card: #161f2c; --line: #2a3747; --baixo: #1d2837; --marcado: #1e2f49;
+  --botao-2: #243b6a; --aviso-2: #1a2b4d; --plum-tx: #b6cdf7; --plum-soft: #23334f; --contorno: #80a1de;
+  --luz: #0b243b; --tecla: #283648; --aberto: #212e40; --numero: #93c3ff; --alca: #3e4e63;
+  --linha-2: #374b6d; --linha-3: #41526a; --card-rgb: 22, 31, 44; --rose-rgb: 126, 182, 255;
+}
+
+/* Verde */
+[data-cor="verde"] {
+  --rose: #037463; --rose-2: #03947d; --rose-soft: #ddf1ea; --plum: #002520; --plum-2: #003834;
+  --bg: #eff5f3; --line: #deeae7; --cor: #037463; --cor-cl: #06a48b; --cor-cl2: #059f86;
+  --cor-esc: #025f52; --cor-esc2: #006a5b; --fundo-1: #003b37; --fundo-2: #002520; --fundo-3: #001b17;
+  --fundo-0: #02524e; --fundo-4: #00302b; --fundo-5: #034742; --fundo-6: #056261; --fundo-7: #006361;
+  --luz: #dff1ea; --suave: #e7f1ee; --suave-2: #f2f8f6; --suave-3: #eff5f4; --marcado: #e9f4f2;
+  --marcado-2: #e8f2f0; --suave-4: #f6faf9; --marcado-3: #dbece9; --linha-2: #c5e0da; --linha-3: #bcd6d0;
+  --brilho: #8dd196; --cor-rgb: 3, 116, 99; --cor-cl-rgb: 6, 164, 139; --cor-cl2-rgb: 5, 159, 134; --brilho-rgb: 141, 209, 150;
+}
+.escuro[data-cor="verde"] {
+  --rose: #24cfaf; --rose-2: #03af94; --rose-soft: #04372c; --plum: #02685f; --plum-2: #014b45;
+  --bg: #0a1513; --card: #11231f; --line: #253b36; --baixo: #182c27; --marcado: #0f3630;
+  --botao-2: #024741; --aviso-2: #00342f; --plum-tx: #a6d9d0; --plum-soft: #133b35; --contorno: #61b2a7;
+  --luz: #052a1e; --tecla: #233b35; --aberto: #1b322d; --numero: #67d7bb; --alca: #38544d;
+  --linha-2: #26544d; --linha-3: #395852; --card-rgb: 17, 35, 31; --rose-rgb: 36, 207, 175;
+}
+
+/* Grafite */
+[data-cor="grafite"] {
+  --rose: #525f70; --rose-2: #6c7a8c; --rose-soft: #eaecef; --plum: #1b1f25; --plum-2: #2b3038;
+  --bg: #f3f3f4; --line: #e5e7e9; --cor: #525f70; --cor-cl: #7a899a; --cor-cl2: #758496;
+  --cor-esc: #424d5c; --cor-esc2: #495666; --fundo-1: #2d333c; --fundo-2: #1b1f25; --fundo-3: #13161b;
+  --fundo-0: #404754; --fundo-4: #242930; --fundo-5: #363d4a; --fundo-6: #4d5567; --fundo-7: #4e5668;
+  --luz: #eaecee; --suave: #edeef0; --suave-2: #f6f6f7; --suave-3: #f3f4f5; --marcado: #f0f1f3;
+  --marcado-2: #eef0f1; --suave-4: #f9f9fa; --marcado-3: #e5e8eb; --linha-2: #d5d9de; --linha-3: #ccd0d4;
+  --brilho: #b1c1c7; --cor-rgb: 82, 95, 112; --cor-cl-rgb: 122, 137, 154; --cor-cl2-rgb: 117, 132, 150; --brilho-rgb: 177, 193, 199;
+}
+.escuro[data-cor="grafite"] {
+  --rose: #a8b4c2; --rose-2: #8998a9; --rose-soft: #2a2e33; --plum: #515a68; --plum-2: #3a404b;
+  --bg: #111315; --card: #1d1f22; --line: #33363a; --baixo: #25282b; --marcado: #2b2f35;
+  --botao-2: #373d47; --aviso-2: #282c33; --plum-tx: #c7cdd6; --plum-soft: #30343a; --contorno: #99a2af;
+  --luz: #202327; --tecla: #323639; --aberto: #2a2e31; --numero: #b7c1cc; --alca: #4a4d52;
+  --linha-2: #464c53; --linha-3: #4d5257; --card-rgb: 29, 31, 34; --rose-rgb: 168, 180, 194;
+}
+
+/* Botões de escolha: cada um mostra a própria cor */
+.cr-rosa i { background: linear-gradient(140deg, #f0568f, #c2185b); }
+.cr-roxo i { background: linear-gradient(140deg, #c16ae7, #9838b8); }
+.cr-azul i { background: linear-gradient(140deg, #4595ff, #0065dc); }
+.cr-verde i { background: linear-gradient(140deg, #06a48b, #037463); }
+.cr-grafite i { background: linear-gradient(140deg, #7a899a, #525f70); }

@@ -57,9 +57,9 @@
     { g: "Seus dados", k: "marcas", ic: "bag", t: "Escolher as marcas que eu vendo", d: "O app mostra só as que você usa",
       passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Toque em <b>Marcas que eu vendo</b>.", "Marque uma ou mais marcas e toque em <b>Salvar marcas</b>."],
       dica: "Desmarcar uma marca não apaga nada. Os produtos dela voltam quando você marcar de novo.", ir: { act: "minhas-marcas", t: "Escolher marcas" } },
-    { g: "Seus dados", k: "tema", ic: "moon", t: "Mudar para o modo escuro", d: "Fundo escuro, melhor para usar à noite",
-      passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Em <b>Aparência</b>, toque em <b>Claro</b> ou <b>Escuro</b>. A tela muda na hora."],
-      dica: "A escolha vale só para o aparelho em que você mudou.", ir: { act: "menu", t: "Abrir o Menu" } },
+    { g: "Seus dados", k: "tema", ic: "moon", t: "Mudar a cor do app", d: "Modo escuro e outras cores",
+      passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Em <b>Aparência</b>, toque em <b>Claro</b> ou <b>Escuro</b>. A tela muda na hora.", "Logo abaixo, toque na <b>cor</b> que você preferir."],
+      dica: "A escolha vale só para o aparelho em que você mudou. As cores das marcas e dos avisos continuam as mesmas.", ir: { act: "menu", t: "Abrir o Menu" } },
     { g: "Seus dados", k: "dados", ic: "lock", t: "Onde ficam os meus dados", d: "Internet, troca de celular e cópia",
       passos: ["Tudo fica guardado na <b>sua conta</b>. Quem usa outra conta não vê seus dados.", "Sem internet, você continua usando. O app envia tudo quando a conexão voltar.", "Trocou de celular? Entre com o <b>mesmo e-mail e senha</b>.", "Para guardar uma cópia, abra o <b>Menu</b> e toque em <b>Baixar cópia de segurança</b>."],
       dica: "Antes de sair da conta, confira se no Início aparece \"Tudo salvo\"." }
