@@ -1073,3 +1073,25 @@ svg.selo.av-selo { position: absolute; right: -6px; bottom: -6px; width: 24px; h
 .ls-pr { padding: 14px 0; display: flex; flex-direction: column; gap: 8px; }
 .ls-pr + .ls-pr { border-top: 1px solid var(--line); }
 .ls-pr > b { font-weight: 700; overflow-wrap: anywhere; }
+
+/* ---------- Valor total do estoque ---------- */
+.ve { background: radial-gradient(300px 160px at 100% 0%, rgba(240,86,143,.45), transparent 70%), linear-gradient(150deg, #4a1f47, #2a1530); color: #fff; border-radius: 24px; padding: 20px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 16px; }
+.ve .lbl { font-size: .92rem; font-weight: 700; opacity: .85; }
+.ve .v { font-family: "Bricolage Grotesque", var(--font); font-size: clamp(2rem, 10.5vw, 2.7rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; overflow-wrap: anywhere; }
+.ve .v.ve-sem { font-size: 1.4rem; }
+.ve-s { font-size: .85rem; font-weight: 600; opacity: .8; }
+.ve-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ve-2 > div { background: rgba(255,255,255,.1); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ve-2 span { font-size: .8rem; font-weight: 600; opacity: .85; }
+.ve-2 b { font-size: 1.1rem; font-weight: 800; overflow-wrap: anywhere; margin-top: auto; }
+.ve-2 small { font-size: .74rem; font-weight: 600; opacity: .75; line-height: 1.3; }
+.ve b.ve-x { font-size: .88rem; font-weight: 700; opacity: .75; }
+.ve-m { display: flex; flex-direction: column; gap: 8px; }
+.ve-m > div { display: flex; align-items: center; gap: 10px; font-size: .92rem; font-weight: 600; }
+.ve-m span { flex: 1; }
+.ve-m i { width: 10px; height: 10px; border-radius: 50%; background: #cfc3d6; flex: none; }
+.ve-m i.natura { background: #ff9d52; } .ve-m i.boticario { background: #5fd49a; } .ve-m i.avon { background: #b795f5; }
+.ve-f { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 16px; padding: 12px 14px; background: #ffe9bd; color: #7a4600; }
+.ve-f > span { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .9rem; }
+.ve-f span span { font-size: .82rem; font-weight: 600; }
+.ve-f svg { width: 20px; height: 20px; flex: none; }
