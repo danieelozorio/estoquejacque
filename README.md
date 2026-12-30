@@ -10,3 +10,10 @@ App de celular para controlar o estoque de produtos Natura, O Boticário e Avon,
 - Ajuda para quem chega (boas-vindas, primeiros passos e guias) em `guias.js` e `guias.css`. Mudou uma tela? Ajuste o guia dela.
 - Vídeos narrados de cada tela em `videos/`, abertos pelo "?" (lista `VIDEOS` em `guias.js`). Não entram no cache do `sw.js`. Regravou? Aumente o `VV`.
 - Funciona sem internet: as mudanças ficam no celular e são enviadas quando a conexão volta.
+
+## Senha
+
+"Esqueci minha senha" envia um link pelo Supabase. Para funcionar, no painel do projeto (Authentication):
+
+- **URL Configuration**: Site URL e Redirect URLs precisam ter o endereço publicado do app. Sem isso o link abre `localhost:3000`.
+- **SMTP Settings**: sem um serviço de e-mail próprio, o Supabase só envia para quem é da equipe do projeto, e poucos por hora.

@@ -60,6 +60,9 @@
     { g: "Seus dados", k: "tema", ic: "moon", t: "Mudar a cor do app", d: "Modo escuro e outras cores",
       passos: ["Abra o <b>Menu</b>, no canto de cima do Início.", "Em <b>Aparência</b>, toque em <b>Claro</b> ou <b>Escuro</b>. A tela muda na hora.", "Logo abaixo, toque na <b>cor</b> que você preferir."],
       dica: "A escolha vale só para o aparelho em que você mudou. As cores das marcas e dos avisos continuam as mesmas.", ir: { act: "menu", t: "Abrir o Menu" } },
+    { g: "Seus dados", k: "senha", ic: "lock", t: "Mudar ou recuperar a senha", d: "Para trocar ou quando esquecer",
+      passos: ["Para trocar, abra o <b>Menu</b> e toque em <b>Mudar minha senha</b>.", "Digite a senha atual e, duas vezes, a senha nova.", "Esqueceu? Na tela de entrar, toque em <b>Esqueci minha senha</b> e escreva o seu e-mail.", "Abra o e-mail que chegar, toque no link e crie a senha nova."],
+      dica: "Não achou o e-mail? Olhe na pasta de spam. Se pedir mais de um link, use o último.", ir: { act: "menu", t: "Abrir o Menu" } },
     { g: "Seus dados", k: "dados", ic: "lock", t: "Onde ficam os meus dados", d: "Internet, troca de celular e cópia",
       passos: ["Tudo fica guardado na <b>sua conta</b>. Quem usa outra conta não vê seus dados.", "Sem internet, você continua usando. O app envia tudo quando a conexão voltar.", "Trocou de celular? Entre com o <b>mesmo e-mail e senha</b>.", "Para guardar uma cópia, abra o <b>Menu</b> e toque em <b>Baixar cópia de segurança</b>."],
       dica: "Antes de sair da conta, confira se no Início aparece \"Tudo salvo\"." }
