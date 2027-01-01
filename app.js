@@ -122,6 +122,12 @@
   /* ================= data layer ================= */
   const COLS = ["produtos", "clientes", "ciclos", "vendas"];
   const S = { produtos: {}, clientes: {}, ciclos: {}, vendas: {} };
+  // Links do e-mail voltam com os dados depois do "#". Lê antes do Supabase, que limpa o endereço.
+  const RECUP = "estoque-jacque:recuperando", voltaEmail = new URLSearchParams(location.hash.slice(1));
+  const linkVencido = !!voltaEmail.get("error_code") || !!voltaEmail.get("error");
+  try { if (voltaEmail.get("type") === "recovery" && voltaEmail.get("access_token")) sessionStorage.setItem(RECUP, "1"); } catch (e) {}
+  let recuperando = voltaEmail.get("type") === "recovery" && !!voltaEmail.get("access_token");
+  try { recuperando = recuperando || sessionStorage.getItem(RECUP) === "1"; } catch (e) {}
   const sb = (CFG.supabaseUrl && CFG.supabaseKey && window.supabase) ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
   let user = null, online = true;
   const cacheKey = () => "estoque-jacque:" + (user ? user.id : "demo");
@@ -2076,6 +2082,7 @@
       '<button class="btn btn-ghost btn-block" data-act="cfg-niveis">' + I.trophy + "Níveis das clientes</button>" +
       '<button class="btn btn-ghost btn-block" data-act="ler-foto">' + I.camera + "Preencher por foto</button>" +
       (user ? '<button class="btn btn-ghost btn-block" data-act="meu-nome">' + I.pencil + (NOME ? "Mudar meu nome" : "Colocar meu nome") + "</button>" : "") +
+      (user ? '<button class="btn btn-ghost btn-block" id="m-senha">' + I.lock + "Mudar minha senha</button>" : "") +
       '<button class="btn btn-ghost btn-block" data-act="minhas-marcas">' + I.bag + "Marcas que eu vendo</button>" +
       '<button class="btn btn-ghost btn-block" id="m-backup">' + I.download + "Baixar cópia de segurança</button>" +
       (sb ? '<button class="btn btn-line btn-block" id="m-sair">' + I.logout + "Sair da conta</button>" : ""),
@@ -2090,6 +2097,7 @@
           const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "estoque-backup-" + today() + ".json"; document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         };
+        if (user) $("#m-senha", sh).onclick = fSenha;
         if (sb) $("#m-sair", sh).onclick = async () => { await sb.auth.signOut(); closeSheet(); };
       });
   }
@@ -2139,6 +2147,59 @@
           btn.disabled = false;
           if (r.error) return showErr(sh, "#fn-err", "Não deu para salvar. Confira a internet e tente de novo.");
           user = r.data.user; lerNome(user); closeSheet(); render(); toast("Nome salvo");
+        };
+      });
+  }
+
+  /* ================= senha ================= */
+  const camposSenha = () => '<label class="field">Senha nova<input type="password" id="sn-nova" autocomplete="new-password" placeholder="Pelo menos 6 letras ou números"></label>' +
+    '<label class="field">Repita a senha nova<input type="password" id="sn-rep" autocomplete="new-password" placeholder="Digite de novo"></label>' +
+    '<label class="sn-ver"><input type="checkbox" id="sn-ver">Mostrar o que estou digitando</label>';
+  const ligarVer = (el) => { $("#sn-ver", el).onchange = e => el.querySelectorAll("#sn-atual, #sn-nova, #sn-rep").forEach(i => i.type = e.target.checked ? "text" : "password"); };
+  const conferirSenha = (el) => { const n = $("#sn-nova", el).value; return n.length < 6 ? "A senha nova precisa ter pelo menos 6 letras ou números." : n !== $("#sn-rep", el).value ? "As duas senhas novas estão diferentes. Digite de novo." : ""; };
+  function erroSenha(e) {
+    const t = (e.code || "") + " " + (e.message || "");
+    return /same_password|different from the old/i.test(t) ? "Essa já é a sua senha. Escolha uma diferente."
+      : /not_authorized|not authorized|sending .*email/i.test(t) ? "O app não conseguiu enviar o e-mail. Avise quem cuida do app."
+      : /rate_limit|rate limit|security purposes/i.test(t) || e.status === 429 ? "Muitos pedidos seguidos. Espere um pouco e tente de novo."
+      : /weak_password|at least|should contain/i.test(t) ? "Essa senha é fácil de descobrir. Use uma maior, com letras e números."
+      : /validate_failed|invalid format|email_address_invalid/i.test(t) ? "Confira se o e-mail está escrito certo."
+      : /session/i.test(t) ? "O tempo para trocar a senha acabou. Peça um link novo."
+      : "Não deu certo. Confira a internet e tente de novo.";
+  }
+  async function chamarAuth(f) { try { return await f(); } catch (e) { return { error: e }; } }
+  const pedirLink = (email) => chamarAuth(() => sb.auth.resetPasswordForEmail(email, { redirectTo: SITE }));
+  function fSenha() {
+    openSheet("Mudar senha",
+      '<form id="sn-f" class="sn-f" novalidate><input type="email" autocomplete="username" value="' + esc(user.email) + '" hidden>' +
+      '<label class="field">Senha atual<input type="password" id="sn-atual" autocomplete="current-password" placeholder="A senha que você usa hoje"></label>' + camposSenha() +
+      '<p class="err" id="sn-err" role="alert" hidden></p><button class="btn btn-primary btn-block" type="submit">' + I.check + "Salvar senha nova</button>" +
+      '<button class="btn btn-ghost btn-block" type="button" id="sn-esq">Esqueci a senha atual</button></form><p class="sn-ok" id="sn-ok" role="status" hidden></p>',
+      sh => {
+        ligarVer(sh);
+        const btn = $("#sn-f [type=submit]", sh), esq = $("#sn-esq", sh);
+        const ocupado = (v) => { btn.disabled = esq.disabled = v; };
+        $("#sn-f", sh).onsubmit = async (e) => {
+          e.preventDefault(); $("#sn-err", sh).hidden = true;
+          const atual = $("#sn-atual", sh).value, nova = $("#sn-nova", sh).value;
+          if (!atual) return showErr(sh, "#sn-err", "Digite a sua senha atual.");
+          const m = conferirSenha(sh); if (m) return showErr(sh, "#sn-err", m);
+          ocupado(true);
+          // Confere a senha atual: um celular emprestado e aberto não basta para trocar a senha.
+          let r = await chamarAuth(() => sb.auth.signInWithPassword({ email: user.email, password: atual }));
+          if (r.error) { ocupado(false); return showErr(sh, "#sn-err", /invalid.*(login|credentials)/i.test((r.error.code || "") + " " + r.error.message) ? "A senha atual não está certa." : erroSenha(r.error)); }
+          r = await chamarAuth(() => sb.auth.updateUser({ password: nova }));
+          ocupado(false);
+          if (r.error) return showErr(sh, "#sn-err", erroSenha(r.error));
+          if (sh.isConnected) closeSheet();
+          toast("Senha trocada");
+        };
+        esq.onclick = async () => {
+          $("#sn-err", sh).hidden = true; ocupado(true);
+          const r = await pedirLink(user.email); ocupado(false);
+          if (r.error) return showErr(sh, "#sn-err", erroSenha(r.error));
+          $("#sn-f", sh).hidden = true; const ok = $("#sn-ok", sh); ok.hidden = false;
+          ok.textContent = "Enviamos um link para " + user.email + ". Abra o e-mail, toque no link e crie a senha nova. Se não achar, olhe no spam.";
         };
       });
   }
@@ -2290,16 +2351,61 @@
   });
 
   /* ================= login ================= */
-  function showLogin(modo) {
+  const telaLogin = (titulo, texto, form) => '<div class="login-in"><div class="logo">' + I.lock + "</div><div><h1>" + titulo + '</h1><p class="lead">' + texto + "</p></div>" + form + "</div>";
+  function showEsqueci(email, aviso) {
+    $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
+    L.innerHTML = telaLogin("Esqueci minha senha", "Escreva o e-mail da sua conta. Enviamos um link para você criar uma senha nova.",
+      '<form id="ef" novalidate><label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
+      '<p class="err" id="l-err" role="alert" hidden></p><p class="sn-ok" id="l-ok" role="status" hidden></p><button class="btn btn-primary btn-block" type="submit">Enviar link</button>' +
+      '<button type="button" class="switch" id="l-volta">Voltar para entrar</button></form>');
+    const campo = $("#l-email"), btn = $("#ef [type=submit]"); campo.value = email || "";
+    if (aviso) showErr(L, "#l-err", aviso);
+    $("#l-volta").onclick = () => showLogin("entrar", campo.value.trim());
+    $("#ef").onsubmit = async (e) => {
+      e.preventDefault(); $("#l-err").hidden = $("#l-ok").hidden = true;
+      const para = campo.value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(para)) return showErr(L, "#l-err", "Confira se o e-mail está escrito certo.");
+      btn.disabled = true; btn.textContent = "Aguarde…";
+      const r = await pedirLink(para);
+      if (!btn.isConnected) return;
+      btn.disabled = false; btn.textContent = r.error ? "Enviar link" : "Enviar de novo";
+      if (r.error) return showErr(L, "#l-err", erroSenha(r.error));
+      // Não diz se o e-mail tem conta, para ninguém descobrir quem usa o app.
+      const ok = $("#l-ok"); ok.hidden = false; ok.textContent = "Pronto! Se " + para + " tiver conta, o link chega em alguns minutos. Se não achar, olhe no spam.";
+    };
+  }
+  function fimRecuperar() { recuperando = false; try { sessionStorage.removeItem(RECUP); } catch (e) {} }
+  function showNovaSenha(u) {
+    $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
+    L.innerHTML = telaLogin("Crie sua senha nova", 'Conta de <b id="l-de"></b>',
+      '<form id="nf" novalidate><input type="email" autocomplete="username" value="' + esc(u.email) + '" hidden>' + camposSenha() +
+      '<p class="err" id="l-err" role="alert" hidden></p><button class="btn btn-primary btn-block" type="submit">Salvar e entrar</button>' +
+      '<button type="button" class="switch" id="l-volta">Cancelar</button></form>');
+    $("#l-de").textContent = u.email; ligarVer(L);
+    $("#l-volta").onclick = async () => { await chamarAuth(() => sb.auth.signOut({ scope: "local" })); fimRecuperar(); showLogin("entrar", u.email); };
+    $("#nf").onsubmit = async (e) => {
+      e.preventDefault(); $("#l-err").hidden = true;
+      const m = conferirSenha(L); if (m) return showErr(L, "#l-err", m);
+      const btn = $("#nf [type=submit]"); btn.disabled = true; btn.textContent = "Aguarde…";
+      const r = await chamarAuth(() => sb.auth.updateUser({ password: $("#sn-nova").value }));
+      btn.disabled = false; btn.textContent = "Salvar e entrar";
+      if (r.error) return showErr(L, "#l-err", erroSenha(r.error));
+      fimRecuperar(); toast("Senha nova salva"); enter(r.data.user);
+    };
+  }
+  function showLogin(modo, email) {
     $("#shell").hidden = true; const L = $("#login"); L.hidden = false;
     const criar = modo === "criar";
     L.innerHTML = '<div class="login-in"><div class="logo">' + I.box + "</div><div><h1>" + esc(APP) + '</h1><p class="lead">Produtos, clientes e ciclos da Natura, do Boticário e da Avon, no seu celular.</p></div>' +
       '<form id="lf" novalidate>' + (criar ? '<label class="field">Seu nome<input type="text" id="l-nome" maxlength="30" autocomplete="given-name" placeholder="Ex: Maria"></label><div class="field">Quais marcas você vende?<span class="hint">Marque uma ou mais. Dá para mudar depois.</span>' + escolhaMarcas([]) + "</div>" : "") + '<label class="field">E-mail<input type="email" id="l-email" autocomplete="email" inputmode="email" placeholder="seu@email.com"></label>' +
       '<label class="field">Senha<input type="password" id="l-senha" autocomplete="' + (criar ? "new-password" : "current-password") + '" placeholder="' + (criar ? "Pelo menos 6 letras ou números" : "Sua senha") + '"></label>' +
       '<p class="err" id="l-err" hidden></p><button class="btn btn-primary btn-block" type="submit">' + (criar ? "Criar minha conta" : "Entrar") + "</button>" +
+      (criar ? "" : '<button type="button" class="switch" id="l-esq">Esqueci minha senha</button>') +
       '<button type="button" class="switch" id="l-sw">' + (criar ? "Já tenho conta. Entrar" : "Primeira vez? Criar conta") + "</button></form>" +
       '<p class="note">Você só precisa entrar uma vez. O aparelho lembra.</p></div>';
-    $("#l-sw").onclick = () => showLogin(criar ? "entrar" : "criar");
+    if (email) $("#l-email").value = email;
+    $("#l-sw").onclick = () => showLogin(criar ? "entrar" : "criar", $("#l-email").value.trim());
+    if (!criar) $("#l-esq").onclick = () => showEsqueci($("#l-email").value.trim());
     $("#lf").onsubmit = async (e) => {
       e.preventDefault();
       const email = $("#l-email").value.trim(), senha = $("#l-senha").value, err = $("#l-err"); err.hidden = true;
@@ -2335,8 +2441,13 @@
   async function boot() {
     if (!sb) { lerMarcas(null); $("#shell").hidden = false; loadCache(); garantirCodigos(); render(); ajuda.aoEntrar(); return; }
     const { data } = await sb.auth.getSession();
-    if (data.session) enter(data.session.user); else showLogin("entrar");
+    if (linkVencido) history.replaceState(null, "", location.pathname + location.search);
+    if (recuperando && data.session) showNovaSenha(data.session.user);
+    else if (data.session) { fimRecuperar(); enter(data.session.user); }
+    else if (linkVencido || recuperando) { fimRecuperar(); showEsqueci("", "Esse link venceu ou já foi usado. Peça um novo aqui."); }
+    else showLogin("entrar");
     sb.auth.onAuthStateChange((ev, session) => {
+      if (recuperando) return; // só entra depois de criar a senha nova
       if (session && (!user || user.id !== session.user.id)) enter(session.user);
       if (!session && user) { user = null; NOME = ""; ajuda.fechar(); COLS.forEach(k => S[k] = {}); showLogin("entrar"); }
     });

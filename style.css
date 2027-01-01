@@ -1117,3 +1117,10 @@ svg.selo.av-selo { position: absolute; right: -6px; bottom: -6px; width: 24px; h
 
 /* Telas de 320 px: os atalhos do Início não passam da largura */
 @media (max-width: 345px) { .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); } .quick button { padding-left: 10px; padding-right: 8px; gap: 8px; font-size: .84rem; overflow-wrap: anywhere; hyphens: auto; } .quick button > * { min-width: 0; } }
+
+/* ---------- senha ---------- */
+.sn-f { display: flex; flex-direction: column; gap: 14px; }
+.sn-f[hidden] { display: none; }
+.sn-ver { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: .92rem; color: var(--ink-2); cursor: pointer; }
+.sn-ver input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--rose); }
+.sn-ok { color: var(--green); font-weight: 600; }
