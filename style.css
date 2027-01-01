@@ -148,6 +148,8 @@ main {
 .search svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; color: var(--ink-3); pointer-events: none; }
 .search input { padding-left: 48px !important; background: var(--card); border-color: transparent !important; box-shadow: var(--shadow-sm); }
 .pills { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--gutter-l)); padding: 2px var(--gutter-r) 4px var(--gutter-l); }
+/* Todos os filtros à vista, sem precisar arrastar para o lado */
+.pills.quebra { flex-wrap: wrap; }
 .pills::-webkit-scrollbar { display: none; }
 .pill { border: 0; background: var(--card); box-shadow: var(--shadow-sm); padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: .9rem; white-space: nowrap; color: var(--ink-2); min-height: 44px; }
 .pill[aria-pressed="true"] { background: var(--plum); color: #fff; }
@@ -819,6 +821,8 @@ img.avatar.grande { width: 64px; height: 64px; border-radius: 20px; border: 2px 
 .mk-c { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: transparent; flex: none; }
 .mk-c svg { width: 16px; height: 16px; stroke-width: 3; }
 .mk-i.natura { --mk: var(--natura); --mk-s: var(--natura-soft); } .mk-i.boticario { --mk: var(--boti); --mk-s: var(--boti-soft); } .mk-i.avon { --mk: var(--avon); --mk-s: var(--avon-soft); }
+.mk-i.outra { --mk: var(--rosa-fixo); --mk-s: var(--rosa-fixo-soft); }
+.qm-w { display: flex; flex-direction: column; gap: 10px; } .qm-w[hidden] { display: none; }
 .mk-i:has(input:checked) { border-color: var(--mk); background: var(--mk-s); }
 .mk-i input:checked ~ .mk-c { background: var(--mk); border-color: var(--mk); color: #fff; }
 .mk-i:has(input:focus-visible) { outline: 3px solid var(--rose-2); outline-offset: 2px; }

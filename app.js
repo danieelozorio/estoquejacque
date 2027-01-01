@@ -57,7 +57,16 @@
   const usoMarca = (m) => marcaKey(m) === "outra" || MINHAS.includes(m);
   const juntar = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " e " + l[l.length - 1] : l[0] || "";
   const marcaKey = (m) => MARCAS[m] ? m : "outra";
-  const chipMarca = (m) => '<span class="chip ' + marcaKey(m) + '">' + esc(MARCAS[marcaKey(m)]) + "</span>";
+  const chipMarca = (m, nome) => '<span class="chip ' + marcaKey(m) + '">' + esc((marcaKey(m) === "outra" && nome) || MARCAS[marcaKey(m)]) + "</span>";
+  // Produto de "Outra marca" pode dizer qual é em marcaNome. Sem isso, vale a marca escrita no nome do produto.
+  const OUTRAS = ["Eudora", "Hinode"];
+  const nomeOutra = (p) => marcaKey(p.marca) !== "outra" ? "" : String(p.marcaNome || "").trim() || OUTRAS.find(n => (" " + norm(p.nome).replace(/[^a-z0-9]+/g, " ") + " ").includes(" " + norm(n) + " ")) || "";
+  const chaveOutra = (nome) => "outra:" + norm(nome);
+  // Uma vez cada, mesmo que a pessoa tenha escrito "eudora" e "Eudora"
+  function outrasUsadas(ps) {
+    const por = {}; ps.forEach(p => { const n = nomeOutra(p); if (n && !por[chaveOutra(n)]) por[chaveOutra(n)] = n; });
+    return Object.values(por).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const AV_COLORS = [["#f0568f", "#b3124f"], ["#a774d6", "#6a2f97"], ["#3cb37a", "#14704a"], ["#f39a4d", "#c0560f"], ["#4b9be0", "#1d5f99"], ["#e3699c", "#9b2a63"], ["#22b3b0", "#0f7a78"]];
   const avatar = (nome) => {
@@ -389,12 +398,17 @@
     if (!all.length) return h + cta + empty(I.box, "Nenhum produto ainda", "Cadastre seus produtos " + juntar(MINHAS.map(m => DA[m])) + " com a quantidade que você tem. O app avisa quando sobrar só 1.", "novo-produto", "Cadastrar um produto") + "</div>";
     // Os que têm unidades já aparecem no aviso do quadro de valor; aqui só quando todos os que faltam estão zerados
     const semP = all.some(p => Number(p.qtd) > 0 && faltaPreco(p)) ? 0 : all.filter(faltaPreco).length;
-    const l = all.filter(p => (filtro === "todas" || (filtro === "acabando" ? isLow(p) : marcaKey(p.marca) === filtro)) && (!busca || norm(p.nome).includes(norm(busca))));
-    const nLow = all.filter(isLow).length;
+    const deOutra = all.filter(p => marcaKey(p.marca) === "outra"), semNome = deOutra.filter(p => !nomeOutra(p)).length;
+    // "Outras marcas" mostra todas juntas; cada marca com nome ganha também um botão só dela
+    const filtros = [["todas", "Todos · " + all.length], ...MINHAS.map(m => [m, CURTA[m]]), ...outrasUsadas(deOutra).map(n => [chaveOutra(n), n]), ...(deOutra.length ? [["outra", CURTA.outra]] : []), ["acabando", "Acabando · " + all.filter(isLow).length]];
+    if (!filtros.some(([k]) => k === filtro)) filtro = "todas";
+    const noFiltro = (p) => filtro === "todas" || (filtro === "acabando" ? isLow(p) : marcaKey(p.marca) === filtro || (nomeOutra(p) && chaveOutra(nomeOutra(p)) === filtro));
+    const l = all.filter(p => noFiltro(p) && (!busca || norm(p.nome + " " + nomeOutra(p)).includes(norm(busca))));
     h += cardValor(all) + cta;
     h += '<label class="search">' + I.search + '<input type="search" id="busca" placeholder="Procurar produto" value="' + esc(busca) + '" autocomplete="off" aria-label="Procurar produto"></label>';
-    h += '<div class="pills" role="group">' + [["todas", "Todos · " + all.length], ...MINHAS.map(m => [m, CURTA[m]]), ["acabando", "Acabando · " + nLow]].map(([k, t]) =>
-      '<button class="pill" data-act="filtro" data-k="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + "</button>").join("") + "</div>";
+    h += '<div class="pills quebra" role="group">' + filtros.map(([k, t]) =>
+      '<button class="pill" data-act="filtro" data-k="' + esc(k) + '" aria-pressed="' + (filtro === k) + '">' + esc(t) + "</button>").join("") + "</div>";
+    if (filtro === "outra" && semNome) h += '<button class="foto-cta" data-act="qual-marca"><span class="i">' + I.bag + '</span><span class="tx"><b>Dizer qual é a marca</b><span>' + semNome + (semNome === 1 ? " produto ainda está" : " produtos ainda estão") + ' só como "Outra marca"</span></span><span class="att-go">' + I.chev + "</span></button>";
     if (semP) h += '<div class="ls-semp"><span>' + semP + (semP === 1 ? " produto" : " produtos") + ' sem preço</span><button class="lnk" data-act="precos">Preencher preços</button></div>';
     if (!l.length) h += '<div class="empty"><p>Nenhum produto encontrado.</p></div>';
     h += '<div class="list">' + l.map(prodCard).join("") + "</div></div>";
@@ -402,7 +416,7 @@
   }
   function prodCard(p) {
     const q = Number(p.qtd) || 0, low = isLow(p);
-    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top">' + (p.foto ? '<img class="thumb" alt="" src="' + esc(p.foto) + '">' : '<span class="thumb ph ' + marcaKey(p.marca) + '">' + I.box + "</span>") + '<div style="min-width:0;flex:1"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca) +
+    return '<article class="prod ' + marcaKey(p.marca) + (low ? " low" : "") + '"><div class="top">' + (p.foto ? '<img class="thumb" alt="" src="' + esc(p.foto) + '">' : '<span class="thumb ph ' + marcaKey(p.marca) + '">' + I.box + "</span>") + '<div style="min-width:0;flex:1"><div class="name">' + esc(p.nome) + '</div><div class="meta">' + chipMarca(p.marca, nomeOutra(p)) +
       (q <= 0 ? '<span class="chip red">Acabou</span>' : low ? '<span class="chip red">Acabando</span>' : "") + (p.preco ? '<span class="price num">' + brl(p.preco) + "</span>" : "") + "</div></div>" +
       '<div class="qty"><div class="n num">' + q + '</div><div class="u">' + (q === 1 ? "unid." : "unid.") + "</div></div></div>" +
       '<div class="acts"><div class="stepper"><button data-act="menos" data-id="' + esc(p.id) + '" aria-label="Tirar 1">' + I.minus + '</button><span class="gap"></span><button data-act="mais" data-id="' + esc(p.id) + '" aria-label="Colocar mais 1">' + I.plus + "</button></div>" +
@@ -1329,8 +1343,8 @@
   function sugestoes(q) {
     const t = norm(q).split(/\s+/).filter(Boolean); if (!t.length || norm(q).length < 2) return [];
     const seen = new Set(), out = [];
-    const add = (nome, marca, extra) => { const k = norm(nome); if (seen.has(k)) return; const hay = k + " " + norm(extra || ""); if (t.every(w => hay.includes(w))) { seen.add(k); out.push({ nome, marca }); } };
-    produtos().forEach(p => add(p.nome, p.marca));
+    const add = (nome, marca, extra, marcaNome) => { const k = norm(nome); if (seen.has(k)) return; const hay = k + " " + norm(extra || ""); if (t.every(w => hay.includes(w))) { seen.add(k); out.push({ nome, marca, marcaNome }); } };
+    produtos().forEach(p => add(p.nome, p.marca, nomeOutra(p), nomeOutra(p)));
     (window.CATALOGO || []).filter(c => usoMarca(c.marca)).forEach(c => add(c.nome, c.marca, c.linha + " " + c.cat + " " + MARCAS[c.marca]));
     const first = norm(t[0]);
     out.sort((a, b) => (norm(b.nome).startsWith(first) - norm(a.nome).startsWith(first)));
@@ -1637,13 +1651,49 @@
         };
       });
   }
+  // Campo "Qual marca?" com botões das marcas já usadas
+  const qualHTML = (id, val) => { const l = outrasUsadas(produtos()); OUTRAS.forEach(n => { if (!l.some(x => norm(x) === norm(n))) l.push(n); });
+    return '<label class="field">Qual marca?<input type="text" id="' + id + '" maxlength="30" autocomplete="off" value="' + esc(val) + '" placeholder="Ex: Eudora"></label><div class="pills qm" role="group" aria-label="Marcas">' + l.map(n => '<button type="button" class="pill" data-n="' + esc(n) + '">' + esc(n) + "</button>").join("") + "</div>"; };
+  function qualMount(caixa, campo) {
+    const ver = () => caixa.querySelectorAll(".qm button").forEach(b => b.setAttribute("aria-pressed", norm(b.dataset.n) === norm(campo.value.trim())));
+    campo.addEventListener("input", ver); caixa.querySelectorAll(".qm button").forEach(b => b.onclick = () => { campo.value = b.dataset.n; ver(); }); ver();
+    return ver;
+  }
+  // Diz de uma vez qual é a marca dos produtos guardados só como "Outra marca"
+  function fQualMarca() {
+    const l = produtos().filter(p => marcaKey(p.marca) === "outra" && !nomeOutra(p)); if (!l.length) return;
+    openSheet("Qual é a marca?",
+      '<p style="color:var(--ink-2)">Escolha a marca e marque os produtos dela. Ela ganha um botão no Estoque. Quantidades e preços não mudam.</p><div id="qm-w" class="qm-w">' + qualHTML("qm-nome", "") + "</div>" +
+      '<div class="ls-semp"><span>' + l.length + (l.length === 1 ? " produto" : " produtos") + '</span><button type="button" class="lnk" id="qm-todos">Marcar todos</button></div>' +
+      '<div class="mk">' + l.map(p => '<label class="mk-i outra"><input type="checkbox" value="' + esc(p.id) + '"><b>' + esc(p.nome) + '</b><span class="mk-c">' + I.check + "</span></label>").join("") + "</div>" +
+      '<div class="ls-pe col"><p class="err" id="qm-err" hidden></p><button type="button" class="btn btn-primary btn-block" id="qm-ok">' + I.check + "Salvar marca</button></div>",
+      sh => {
+        const campo = $("#qm-nome", sh), cx = [...sh.querySelectorAll(".mk input")], todos = $("#qm-todos", sh);
+        qualMount($("#qm-w", sh), campo);
+        $("#qm-w", sh).addEventListener("click", () => { $("#qm-err", sh).hidden = true; });
+        const rot = () => { $("#qm-err", sh).hidden = true; todos.textContent = cx.every(c => c.checked) ? "Desmarcar todos" : "Marcar todos"; };
+        todos.onclick = () => { const v = !cx.every(c => c.checked); cx.forEach(c => c.checked = v); rot(); };
+        cx.forEach(c => c.onchange = rot);
+        $("#qm-ok", sh).onclick = () => {
+          const nome = campo.value.trim(), ids = cx.filter(c => c.checked).map(c => c.value).filter(id => S.produtos[id]);
+          if (!nome) return showErr(sh, "#qm-err", "Escolha ou escreva a marca.");
+          if (!ids.length) return showErr(sh, "#qm-err", "Marque pelo menos um produto.");
+          filtro = chaveOutra(nome);
+          putMany("produtos", ids.map(id => [id, Object.assign({}, S.produtos[id], { marcaNome: nome })]));
+          closeSheet(); toast(ids.length + (ids.length === 1 ? " produto agora é " : " produtos agora são ") + nome);
+        };
+      });
+  }
   function fProduto(id, preNome) {
     const p = id ? S.produtos[id] : null;
     let foto = p && p.foto ? p.foto : "";
+    // Aberto com o filtro de uma outra marca ligado, o produto novo já vem com ela
+    const filtroOutra = filtro === "outra" || filtro.startsWith("outra:"), nomeFiltro = filtroOutra ? outrasUsadas(produtos()).find(n => chaveOutra(n) === filtro) || "" : "";
     openSheet(p ? "Editar produto" : "Novo produto",
       (p ? "" : '<div class="ls-semp"><span>Tem vários para colocar?</span><button type="button" class="lnk" data-act="lista">Cadastrar em lista</button></div>') +
       '<div class="field"><label for="fp-nome">Nome do produto</label><span class="hint">Digite um pedaço do nome e escolha na lista.</span><div class="ac"><input type="text" id="fp-nome" autocomplete="off" value="' + esc(p ? p.nome : preNome || "") + '" placeholder="Ex: kaiak, tododia, lily…"><div class="ac-list" id="fp-sug" hidden></div></div></div>' +
-      '<label class="field">Marca' + marcaSel("fp-marca", p ? p.marca : (MINHAS.includes(filtro) ? filtro : MINHAS[0])) + "</label>" +
+      '<label class="field">Marca' + marcaSel("fp-marca", p ? marcaKey(p.marca) : filtroOutra ? "outra" : (MINHAS.includes(filtro) ? filtro : MINHAS[0])) + "</label>" +
+      '<div id="fp-qual-w" class="qm-w" hidden>' + qualHTML("fp-qual", p ? nomeOutra(p) : nomeFiltro) + "</div>" +
       '<div class="field">Foto<div class="photo"><div class="ph" id="fp-ph"></div><div class="ph-acts"><label class="btn btn-soft" for="fp-file">' + I.camera + 'Tirar foto</label><input type="file" id="fp-file" accept="image/*" capture="environment" hidden><label class="btn btn-ghost" for="fp-gal">' + I.image + 'Escolher da galeria</label><input type="file" id="fp-gal" accept="image/*" hidden>' +
       '<a class="btn btn-ghost" id="fp-google" target="_blank" rel="noopener">' + I.search + 'Ver fotos no Google</a><button type="button" class="btn btn-line" id="fp-rm" hidden>' + I.trash + "Tirar a foto</button></div></div></div>" +
       '<label class="field">Quantidade<input type="number" inputmode="numeric" min="0" id="fp-qtd" value="' + (p ? Number(p.qtd) || 0 : 1) + '"></label>' +
@@ -1654,7 +1704,8 @@
       '<p class="err" id="fp-err" hidden></p><button class="btn btn-primary btn-block" id="fp-ok">' + I.check + "Salvar produto</button>" +
       (p ? '<div id="fp-del"><button class="btn btn-line btn-block">' + I.trash + "Apagar produto</button></div>" : ""),
       sh => {
-        const nomeEl = $("#fp-nome", sh), sug = $("#fp-sug", sh);
+        const nomeEl = $("#fp-nome", sh), sug = $("#fp-sug", sh), qual = $("#fp-qual", sh), pintaQual = qualMount($("#fp-qual-w", sh), qual);
+        const verQual = () => { $("#fp-qual-w", sh).hidden = $("#fp-marca", sh).value !== "outra"; pintaQual(); };
         const drawFoto = () => {
           $("#fp-ph", sh).innerHTML = foto ? '<img alt="" src="' + esc(foto) + '">' : I.bag;
           $("#fp-rm", sh).hidden = !foto;
@@ -1663,14 +1714,14 @@
         const drawSug = () => {
           const l = sugestoes(nomeEl.value);
           if (!l.length || document.activeElement !== nomeEl) { sug.hidden = true; return; }
-          sug.innerHTML = l.map((x, i) => '<button type="button" data-i="' + i + '"><span>' + esc(x.nome) + "</span>" + chipMarca(x.marca) + "</button>").join("");
+          sug.innerHTML = l.map((x, i) => '<button type="button" data-i="' + i + '"><span>' + esc(x.nome) + "</span>" + chipMarca(x.marca, x.marcaNome) + "</button>").join("");
           sug.hidden = false;
-          sug.querySelectorAll("button").forEach(b => b.onmousedown = b.ontouchstart = (ev) => { ev.preventDefault(); const x = l[+b.dataset.i]; nomeEl.value = x.nome; $("#fp-marca", sh).value = marcaKey(x.marca); sug.hidden = true; drawFoto(); $("#fp-qtd", sh).focus(); });
+          sug.querySelectorAll("button").forEach(b => b.onmousedown = b.ontouchstart = (ev) => { ev.preventDefault(); const x = l[+b.dataset.i]; nomeEl.value = x.nome; $("#fp-marca", sh).value = marcaKey(x.marca); qual.value = x.marcaNome || ""; verQual(); sug.hidden = true; drawFoto(); $("#fp-qtd", sh).focus(); });
         };
         nomeEl.addEventListener("input", () => { drawSug(); drawFoto(); });
         nomeEl.addEventListener("focus", drawSug);
         nomeEl.addEventListener("blur", () => setTimeout(() => sug.hidden = true, 150));
-        $("#fp-marca", sh).onchange = drawFoto;
+        $("#fp-marca", sh).onchange = () => { verQual(); drawFoto(); }; verQual();
         $("#fp-file", sh).onchange = $("#fp-gal", sh).onchange = async (e) => {
           const f = e.target.files && e.target.files[0]; if (!f) return;
           try { foto = await redimensionar(f); drawFoto(); } catch (er) { showErr(sh, "#fp-err", "Não consegui abrir essa foto. Tente outra."); }
@@ -1684,7 +1735,8 @@
         if (!p) nomeEl.focus();
         $("#fp-ok", sh).onclick = () => {
           const nome = nomeEl.value.trim(); if (!nome) return showErr(sh, "#fp-err", "Escreva o nome do produto.");
-          put("produtos", id || uid(), { nome, marca: $("#fp-marca", sh).value, qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), custo: lerCusto($("#fp-custo", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), foto, criadoEm: p ? p.criadoEm || today() : today() });
+          const marca = $("#fp-marca", sh).value;
+          put("produtos", id || uid(), { nome, marca, marcaNome: marca === "outra" ? qual.value.trim() : "", qtd: Math.max(0, parseInt($("#fp-qtd", sh).value, 10) || 0), preco: parseMoney($("#fp-preco", sh).value), custo: lerCusto($("#fp-custo", sh).value), minimo: Math.max(0, parseInt($("#fp-min", sh).value, 10) || 0), foto, criadoEm: p ? p.criadoEm || today() : today() });
           closeSheet(); toast(p ? "Produto salvo" : "Produto cadastrado");
         };
         if (p) $("#fp-del button", sh).onclick = () => askConfirm($("#fp-del", sh), "Apagar " + p.nome + " do estoque?", "Apagar", () => { del("produtos", id); closeSheet(); toast("Produto apagado"); });
@@ -2067,7 +2119,7 @@
             if (r.error) return showErr(sh, "#mk-err", "Não deu para salvar. Confira a internet e tente de novo.");
             user = r.data.user; lerNome(user);
           } else { writeJSON("estoque-jacque:demo:marcas", marcas); lerMarcas(null); }
-          if (!MINHAS.includes(filtro) && filtro !== "acabando") filtro = "todas";
+          if (PRINCIPAIS.includes(filtro) && !MINHAS.includes(filtro)) filtro = "todas";
           if (!MINHAS.includes(anoMarca)) anoMarca = "todas";
           closeSheet(); render(); toast("Marcas salvas");
         };
@@ -2169,6 +2221,7 @@
         if (a === "menos" && q <= minimo(p)) toast(q <= 0 ? "Acabou o " + p.nome : "Atenção: só resta " + q + " de " + p.nome);
         break;
       }
+      case "qual-marca": fQualMarca(); break;
       case "filtro": filtro = b.dataset.k; render(); break;
       case "novo-cliente": fCliente(); break;
       case "editar-cliente": fCliente(id); break;
