@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir rápido e funcionar sem internet.
-const CACHE = "estoque-v40";
-const SHELL = ["./", "index.html", "style.css?v=40", "guias.css?v=40", "escuro.css?v=40", "cores.css?v=40", "guias.js?v=40", "app.js?v=40", "config.js?v=40", "catalogo.js?v=40", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon.ico"];
+const CACHE = "estoque-v44";
+const SHELL = ["./", "index.html", "style.css?v=44", "guias.css?v=44", "escuro.css?v=44", "cores.css?v=44", "guias.js?v=44", "app.js?v=44", "config.js?v=44", "catalogo.js?v=44", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon.ico"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
