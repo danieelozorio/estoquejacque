@@ -56,6 +56,7 @@
 
 .gu-q.claro { color: #fff; margin: 0 -6px 0 auto; }
 .gu-q.claro svg { background: rgba(255, 255, 255, .16); }
+.nv-card .r-h .gu-q { margin: -8px auto -8px -10px; }
 .sheet .sh-h .gu-q { margin: 0 auto 0 -8px; }
 
 .gp-v { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px 6px 8px; border: 0; border-radius: 16px; background: var(--card); color: var(--ink); font-weight: 700; text-align: left; }
